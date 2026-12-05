@@ -73,6 +73,15 @@
 
       $result = strftime('%W', '20220306 13:02:03');
       $this->assertEquals('09', $result, '%W: A numeric representation of the week of the year, starting with the first Monday as the first week');
+
+      $result = strftime('%U', new DateTime('0999-12-31 00:00:00'));
+      $this->assertEquals('52', $result, '%U: Week number of a year before 1000');
+
+      $result = strftime('%W', new DateTime('0999-12-31 00:00:00'));
+      $this->assertEquals('52', $result, '%W: Week number of a year before 1000');
+
+      $result = strftime('%W', new DateTime('0001-01-01 00:00:00'));
+      $this->assertEquals('01', $result, '%W: Week number of a year that starts on a Monday');
     }
 
     public function testMonthFormats () {
@@ -85,6 +94,9 @@
       $result = strftime('%h', '20220306 13:02:03', 'en-EN');
       $this->assertEquals('Mar', $result, '%h: Abbreviated month name, based on the locale (an alias of %b)');
 
+      $result = strftime('%h', '20220706 13:02:03', 'de-DE');
+      $this->assertEquals(strftime('%b', '20220706 13:02:03', 'de-DE'), $result, '%h: Abbreviated month name, based on the locale (an alias of %b)');
+
       $result = strftime('%m', '20220306 13:02:03');
       $this->assertEquals('03', $result, '%m: Two digit representation of the month');
     }
@@ -92,6 +104,21 @@
     public function testYearFormats () {
       $result = strftime('%C', '20220306 13:02:03');
       $this->assertEquals('20', $result, '%C: Two digit representation of the century (year divided by 100, truncated to an integer)');
+
+      $result = strftime('%C', new DateTime('0001-01-01 00:00:00'));
+      $this->assertEquals('00', $result, '%C: Two digit representation of the century, padded with a leading zero');
+
+      $result = strftime('%C', new DateTime('0999-12-31 00:00:00'));
+      $this->assertEquals('09', $result, '%C: Two digit representation of the century, padded with a leading zero');
+
+      $result = strftime('%C', new DateTime('1000-01-01 00:00:00'));
+      $this->assertEquals('10', $result, '%C: Two digit representation of the century (year divided by 100, truncated to an integer)');
+
+      $result = strftime('%-C', new DateTime('0999-12-31 00:00:00'));
+      $this->assertEquals('9', $result, '%-C: Century without the leading zero');
+
+      $result = strftime('%_C', new DateTime('0999-12-31 00:00:00'));
+      $this->assertEquals(' 9', $result, '%_C: Century padded with a leading space');
 
       $result = strftime('%g', '20220306 13:02:03');
       $this->assertEquals('22', $result, '%g: Two digit representation of the year going by ISO-8601:1988 standards (see %V)');

@@ -5,7 +5,34 @@ Starting with v3, all notable changes to this project will be documented in this
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased](https://github.com/mollie/mollie-api-php/compare/v3.15.0...HEAD)
+## [Unreleased](https://github.com/mollie/mollie-api-php/compare/v3.17.0...HEAD)
+
+## [v3.17.0](https://github.com/mollie/mollie-api-php/compare/v3.16.1...v3.17.0) - 2026-11-23
+
+Backports the Mollie API additions in [#951](https://github.com/mollie/mollie-api-php/pull/951).
+
+### Added
+
+- `PaymentRouteEndpointCollection::getFor()` / `getForId()` and `GetPaymentRouteRequest` for `GET /payments/{paymentId}/routes/{routeId}`.
+- Webhook event classes and `WebhookEventType` constants for payment, refund, chargeback, capture, sales invoice e-invoice, business account, business account draft transfer, unmatched credit transfer action, and report events, plus event classes for the existing profile event constants.
+- `SettlementStatus::PROCESSING` and `SettlementStatus::PROCESSING_AT_BANK`, with `Settlement::isProcessing()` and `isProcessingAtBank()`.
+- The response-only sales invoice statuses (`issuing`, `pending-payment`, `overdue`, `payment-reversed`, `cancelled`, `expired`, `failed`) with matching `SalesInvoice::is*()` helpers, and `SalesInvoice::$eInvoiceStatus`.
+- `PaymentMethod::BILLINK`, `BIZUM`, `MOBILEPAY`, `VIPPS` and `VOUCHER`, matching the v4 enum.
+
+### Deprecated
+
+- `settlementAmount` on `Payment`, `Refund`, `Chargeback` and `Capture`, and `Payment::getSettlementAmount()`. Mollie removes the field on 2027-01-01.
+
+## [v3.16.1](https://github.com/mollie/mollie-api-php/compare/v3.16.0...v3.16.1) - 2026-11-22
+
+### Security
+
+- Restrict authenticated requests to trusted origins before attaching API keys or OAuth tokens. `MollieApiClient` trusts the configured API endpoint and `https://api.mollie.com`. Untrusted links throw `UntrustedUrlException`. This protects resource links and pagination, including resources hydrated from webhook snapshots. See [#955](https://github.com/mollie/mollie-api-php/pull/955).
+- Match the URL scheme, host, effective port, and user info against the trusted origin. Strip URL fragments before passing URLs to cURL.
+- Configure custom API hosts explicitly. Custom `Connector` implementations can implement `Mollie\Api\Contracts\DefinesTrustedOrigins` to declare trusted origins. Without that contract, only the origin of `resolveBaseUrl()` is trusted. Tests and fakes must use trusted URLs too.
+- Webhook signature verification remains required. This guard is defense in depth, not a replacement for verifying webhook payloads.
+
+## [v3.16.0](https://github.com/mollie/mollie-api-php/compare/v3.15.0...v3.16.0) - 2026-11-04
 
 ### Fixed
 

@@ -52,7 +52,7 @@
         "sebastian/object-enumerator": "^7.0.0",
         "sebastian/recursion-context": "^7.0.1",
         "sebastian/type": "^6.0.4",
-        "sebastian/version": "^6.0.1",
+        "sebastian/version": "^6.0.2",
         "staabm/side-effects-detector": "^1.0.5"
     },
     "config": {
@@ -63,11 +63,18 @@
             "malware": {
                 "audit": "fail"
             },
-            "security-advisory": {
+            "advisories": {
                 "audit": "fail"
             },
             "abandoned": {
                 "audit": "fail"
+            },
+            "cooldown": {
+                "period": "7 days",
+                "ignore": {
+                    "phpunit/*": "First-party package",
+                    "sebastian/*": "First-party package"
+                }
             }
         },
         "classmap-authoritative": true,

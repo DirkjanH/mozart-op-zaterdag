@@ -44,6 +44,7 @@ class Payment extends BaseResource implements EmbeddedResourcesContract
      * The amount that has been settled containing the value and currency
      *
      * @var \stdClass|null
+     * @deprecated Mollie removes `settlementAmount` from this resource on 2027-01-01. Use the Settlements API or balance transactions instead.
      */
     public $settlementAmount;
 
@@ -596,6 +597,7 @@ class Payment extends BaseResource implements EmbeddedResourcesContract
      * Retrieves all refunds associated with this payment
      *
      * @throws ApiException
+     * @throws \Mollie\Api\Exceptions\UntrustedUrlException
      */
     public function refunds(): RefundCollection
     {
@@ -638,6 +640,7 @@ class Payment extends BaseResource implements EmbeddedResourcesContract
      * Retrieves all captures associated with this payment
      *
      * @throws ApiException
+     * @throws \Mollie\Api\Exceptions\UntrustedUrlException
      */
     public function captures(): CaptureCollection
     {
@@ -669,6 +672,7 @@ class Payment extends BaseResource implements EmbeddedResourcesContract
      * Retrieves all chargebacks associated with this payment
      *
      * @throws ApiException
+     * @throws \Mollie\Api\Exceptions\UntrustedUrlException
      */
     public function chargebacks(): ChargebackCollection
     {
@@ -754,6 +758,8 @@ class Payment extends BaseResource implements EmbeddedResourcesContract
 
     /**
      * The amount that has been settled.
+     *
+     * @deprecated Mollie removes `settlementAmount` from this resource on 2027-01-01. Use the Settlements API or balance transactions instead.
      */
     public function getSettlementAmount(): float
     {
