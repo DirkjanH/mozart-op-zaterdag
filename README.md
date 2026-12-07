@@ -27,3 +27,10 @@ plukjes blijven beschikbaar. De plaatsingen worden bij het starten van de
 wachtrij vastgelegd. `{{datum}}`, `{{plaats}}` en `{{omschrijving}}` verwijzen bij
 deze doelgroepen naar de eerste activiteit van de gekozen helft;
 `{{plaatsing}}` geeft het volledige persoonlijke overzicht.
+
+## Beheersessie
+
+Na inloggen blijft de beheerder op dit apparaat aangemeld, ook na het sluiten en
+opnieuw openen van de browser. De sessie wordt bij gebruik steeds verlengd en
+verloopt na 400 dagen zonder activiteit. Gebruik **Uitloggen** op het dashboard
+om de sessie direct te beëindigen.

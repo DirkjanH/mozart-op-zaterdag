@@ -1,19 +1,11 @@
 <?php
 require_once __DIR__ . '/csrf.php';
+require_once __DIR__ . '/beheersessie.php';
 
 // Gebruik voor de beheersessie veilige cookie-instellingen en accepteer geen onbekende sessie-ID's.
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
-ini_set('session.use_strict_mode', '1');
-// Voorkom dat de serversessie al na ~24 minuten inactiviteit verloopt.
-ini_set('session.gc_maxlifetime', '14400');
-session_set_cookie_params([
-    'httponly' => true,
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
-    'samesite' => 'Lax',
-    'lifetime' => 14400,
-]);
-session_start();
+beheerSessieStarten();
 
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');

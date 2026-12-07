@@ -103,6 +103,7 @@ require_once __DIR__ . '/../includes/inloggen.php';
             <a href="deelnemers_mailen.php" target="_blank" class="w3-bar-item w3-button w3-blue w3-margin-bottom">Deelnemers mailen</a>
             <a href="genereer_webpaginas.php" target="_blank" class="w3-bar-item w3-button w3-blue w3-margin-bottom">Genereer webpagina's</a>
             <a href="/deelnemers_aanmelden.php" target="_blank" class="dashboard-registration w3-bar-item w3-button w3-green w3-margin-bottom">Aanmeldingsformulier</a>
+            <a href="/includes/uitloggen.php" class="w3-bar-item w3-button w3-red w3-margin-top">Uitloggen</a>
         </div>
     </div>
 </body>
