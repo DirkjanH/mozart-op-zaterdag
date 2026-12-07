@@ -3,6 +3,27 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.6.4 - 2026-12-07
+
+### Security
+
+- Prevent folded or malformed response header lines from being parsed as headers (GHSA-q8xj-qg45-4pvq)
+
+
+## 8.6.3 - 2026-12-07
+
+### Fixed
+
+- Stop the cURL handlers replaying requests when a response header block is cut off
+- Decode stream handler gzip and deflate bodies regardless of case
+- Stop the cURL handlers adding a stale `Content-Length` to decoded responses
+- Stop the cURL handlers replaying unanswered tunneled requests
+
+### Changed
+
+- Adjusted `guzzlehttp/psr7` version constraint to `^3.6.1`
+
+
 ## 8.6.2 - 2026-12-01
 
 ### Fixed
