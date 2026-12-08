@@ -118,6 +118,12 @@ function plaatsingMailOverzicht(array $plaatsingen, bool $html = true): string
 
 function vulMailTemplate(string $template, array $deelnemer, array $activiteit, bool $html = true): string
 {
+    if ($html) {
+        $template = preg_replace('/\s+data-saferedirecturl\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $template);
+        if ($template === null) {
+            throw new RuntimeException('Gmail-linkmetadata kon niet uit de mailinhoud worden verwijderd.');
+        }
+    }
     $instrument = trim((string) ($deelnemer['instrument'] ?? ''));
     $partij = trim((string) ($deelnemer['partij'] ?? ''));
     $plaats = match ($activiteit['plaats'] ?? '') {

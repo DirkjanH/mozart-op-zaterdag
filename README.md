@@ -35,6 +35,9 @@ Deelnemersmails en de bijbehorende testmail gebruiken `mailout.one.com` op poort
 voor websites die bij One.com worden gehost. Zie de
 [SMTP-instructies van One.com](https://help.one.com/hc/en-us/articles/115005594305).
 
+Bij het invullen van deelnemersmails en testmails wordt het door Gmail toegevoegde
+attribuut `data-saferedirecturl` verwijderd. De gewone `href`-link blijft behouden.
+
 ## Beheersessie
 
 Na inloggen blijft de beheerder op dit apparaat aangemeld, ook na het sluiten en

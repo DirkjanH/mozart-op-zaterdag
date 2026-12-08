@@ -89,6 +89,23 @@ final class DeelnemersMailTest extends TestCase
         self::assertStringContainsString('Geplaatst als viool 1', $onderwerp);
     }
 
+    public function testGmailLinkmetadataVerdwijntZonderDeKlikbestemmingTeWijzigen(): void
+    {
+        $activiteit = ['datum' => '2027-01-23'];
+        $deelnemer = ['voornaam' => 'Ada'];
+        $verwacht = '<p>Beste Ada,</p><a href="https://mozartopzaterdag.nl/2027-01-23/" target="_blank">Partijen</a>';
+        foreach ([
+            'data-saferedirecturl="https://www.google.com/url?q=https://mozartopzaterdag.nl/2027-01-23/&amp;source=gmail"',
+            "DATA-SAFEREDIRECTURL = 'https://www.google.com/url?q=https://mozartopzaterdag.nl/2027-01-23/'",
+            'data-saferedirecturl=https://www.google.com/url?q=https://mozartopzaterdag.nl/2027-01-23/',
+        ] as $metadata) {
+            $template = '<p>Beste {{voornaam}},</p><a ' . $metadata
+                . ' href="https://mozartopzaterdag.nl/2027-01-23/" target="_blank">Partijen</a>';
+            self::assertSame($verwacht, vulMailTemplate($template, $deelnemer, $activiteit));
+        }
+        self::assertSame($verwacht, vulMailTemplate($verwacht, $deelnemer, $activiteit));
+    }
+
     public function testBestaandeCodesEnGeneriekeMailBlijvenWerken(): void
     {
         $activiteit = ['datum' => '2027-01-24', 'plaats' => 'Marnixzaal', 'omschrijving' => 'Mozart & Haydn'];
