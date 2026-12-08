@@ -379,14 +379,15 @@ function mailFoutmelding(Throwable $fout, PHPMailer\PHPMailer\PHPMailer $mailer)
     }
 
     $smtp = $mailer->getSMTPInstance();
-    $serverAntwoord = trim((string) $smtp->getLastReply());
+    $smtpFout = $smtp->getError();
+    $serverAntwoord = trim(implode(' ', array_filter([
+        (string) ($smtpFout['smtp_code'] ?? ''),
+        (string) ($smtpFout['smtp_code_ex'] ?? ''),
+        (string) ($smtpFout['detail'] ?? ''),
+        (string) ($smtpFout['error'] ?? ''),
+    ])));
     if ($serverAntwoord === '') {
-        $smtpFout = $smtp->getError();
-        $serverAntwoord = trim(implode(' ', array_filter([
-            (string) ($smtpFout['smtp_code'] ?? ''),
-            (string) ($smtpFout['smtp_code_ex'] ?? ''),
-            (string) ($smtpFout['detail'] ?? ''),
-        ])));
+        $serverAntwoord = trim((string) $smtp->getLastReply());
     }
 
     return $melding . ' Serverantwoord: '
@@ -560,7 +561,6 @@ if ($actie === 'verwerk_pluk' && is_array($wachtrij)) {
                 $mailer->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS;
                 $mailer->Port = 465;
                 $mailer->Timeout = 15;
-                $mailer->SMTPKeepAlive = true;
                 $mailer->CharSet = 'UTF-8';
                 $mailer->setFrom($gebruikersnaam, 'Mozart op Zaterdag');
                 $mailer->addReplyTo($gebruikersnaam, 'Mozart op Zaterdag');
@@ -665,7 +665,6 @@ if ($actie === 'test') {
                 $mailer->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS;
                 $mailer->Port = 465;
                 $mailer->Timeout = 15;
-                $mailer->SMTPKeepAlive = true;
                 $mailer->CharSet = 'UTF-8';
                 $mailer->setFrom($gebruikersnaam, 'Mozart op Zaterdag');
                 $mailer->addReplyTo($gebruikersnaam, 'Mozart op Zaterdag');
