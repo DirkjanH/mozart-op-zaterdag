@@ -554,7 +554,7 @@ if ($actie === 'verwerk_pluk' && is_array($wachtrij)) {
             $mailer = new PHPMailer\PHPMailer\PHPMailer(true);
             try {
                 $mailer->isSMTP();
-                $mailer->Host = 'send.one.com';
+                $mailer->Host = 'mailout.one.com';
                 $mailer->SMTPAuth = true;
                 $mailer->Username = $gebruikersnaam;
                 $mailer->Password = $wachtwoord;
@@ -658,7 +658,7 @@ if ($actie === 'test') {
             $mailer = new PHPMailer\PHPMailer\PHPMailer(true);
             try {
                 $mailer->isSMTP();
-                $mailer->Host = 'send.one.com';
+                $mailer->Host = 'mailout.one.com';
                 $mailer->SMTPAuth = true;
                 $mailer->Username = $gebruikersnaam;
                 $mailer->Password = $wachtwoord;

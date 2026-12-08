@@ -28,6 +28,13 @@ wachtrij vastgelegd. `{{datum}}`, `{{plaats}}` en `{{omschrijving}}` verwijzen b
 deze doelgroepen naar de eerste activiteit van de gekozen helft;
 `{{plaatsing}}` geeft het volledige persoonlijke overzicht.
 
+## SMTP voor deelnemersmails
+
+Deelnemersmails en de bijbehorende testmail gebruiken `mailout.one.com` op poort
+465 met TLS en SMTP-authenticatie. Deze SMTP-server is uitsluitend beschikbaar
+voor websites die bij One.com worden gehost. Zie de
+[SMTP-instructies van One.com](https://help.one.com/hc/en-us/articles/115005594305).
+
 ## Beheersessie
 
 Na inloggen blijft de beheerder op dit apparaat aangemeld, ook na het sluiten en
