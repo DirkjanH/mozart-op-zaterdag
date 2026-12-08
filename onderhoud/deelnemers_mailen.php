@@ -371,6 +371,21 @@ if ($actie === 'json_opslaan') {
     }
 }
 
+function mailFoutmelding(Throwable $fout, PHPMailer\PHPMailer\PHPMailer $mailer): string
+{
+    $melding = $fout->getMessage();
+    if (!str_contains($melding, 'SMTP Error: data not accepted.')) {
+        return $melding;
+    }
+
+    $serverAntwoord = trim((string) $mailer->getSMTPInstance()->getLastReply());
+    if ($serverAntwoord === '') {
+        return $melding;
+    }
+
+    return $melding . ' Serverantwoord: ' . preg_replace('/[\r\n]+/', ' ', $serverAntwoord);
+}
+
 function sluitLokaleAfbeeldingenIn(string $html, PHPMailer\PHPMailer\PHPMailer $mailer): string
 {
     $webroot = realpath(__DIR__ . '/..');
@@ -598,8 +613,8 @@ if ($actie === 'verwerk_pluk' && is_array($wachtrij)) {
                         }
                     } catch (Throwable $e) {
                         $ontvanger['status'] = 'mislukt';
-                        $ontvanger['fout'] = $e->getMessage();
-                        $resultaten[] = ['gelukt' => false, 'naam' => $naam, 'bericht' => $e->getMessage()];
+                        $ontvanger['fout'] = mailFoutmelding($e, $mailer);
+                        $resultaten[] = ['gelukt' => false, 'naam' => $naam, 'bericht' => $ontvanger['fout']];
                     }
                     // Bewaar na elke ontvanger de voortgang; een volgende aanvraag kan veilig verdergaan na een fout.
                     unset($ontvanger);
@@ -669,7 +684,7 @@ if ($actie === 'test') {
                         $mailer->send();
                         $resultaten[] = ['gelukt' => true, 'naam' => $naam, 'bericht' => $ontvangerEmail];
                     } catch (Throwable $e) {
-                        $resultaten[] = ['gelukt' => false, 'naam' => $naam, 'bericht' => $e->getMessage()];
+                        $resultaten[] = ['gelukt' => false, 'naam' => $naam, 'bericht' => mailFoutmelding($e, $mailer)];
                     }
                 }
                 $mailer->smtpClose();
