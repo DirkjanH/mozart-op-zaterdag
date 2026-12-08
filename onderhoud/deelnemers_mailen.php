@@ -378,12 +378,19 @@ function mailFoutmelding(Throwable $fout, PHPMailer\PHPMailer\PHPMailer $mailer)
         return $melding;
     }
 
-    $serverAntwoord = trim((string) $mailer->getSMTPInstance()->getLastReply());
+    $smtp = $mailer->getSMTPInstance();
+    $serverAntwoord = trim((string) $smtp->getLastReply());
     if ($serverAntwoord === '') {
-        return $melding;
+        $smtpFout = $smtp->getError();
+        $serverAntwoord = trim(implode(' ', array_filter([
+            (string) ($smtpFout['smtp_code'] ?? ''),
+            (string) ($smtpFout['smtp_code_ex'] ?? ''),
+            (string) ($smtpFout['detail'] ?? ''),
+        ])));
     }
 
-    return $melding . ' Serverantwoord: ' . preg_replace('/[\r\n]+/', ' ', $serverAntwoord);
+    return $melding . ' Serverantwoord: '
+        . ($serverAntwoord !== '' ? preg_replace('/[\r\n]+/', ' ', $serverAntwoord) : 'niet beschikbaar');
 }
 
 function sluitLokaleAfbeeldingenIn(string $html, PHPMailer\PHPMailer\PHPMailer $mailer): string
