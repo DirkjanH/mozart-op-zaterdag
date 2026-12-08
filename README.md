@@ -35,6 +35,14 @@ Deelnemersmails en de bijbehorende testmail gebruiken `mailout.one.com` op poort
 voor websites die bij One.com worden gehost. Zie de
 [SMTP-instructies van One.com](https://help.one.com/hc/en-us/articles/115005594305).
 
+Het aanmeldingsformulier en de deelnemersmailer lezen hun accountgegevens via
+dezelfde functie in `includes/mail.inc.php`. Het configuratiebestand
+`includes/_tst/MOZART_GMAIL_USERNAME.txt` wordt eerst gelezen; niet-lege
+omgevingsvariabelen `MOZART_GMAIL_USERNAME` en `MOZART_GMAIL_APP_PASSWORD`
+overschrijven daarna elk hun eigen waarde. Zonder ingesteld adres wordt
+`info@mozartopzaterdag.nl` gebruikt. Deelnemersmailfouten vermelden de daadwerkelijke
+afzender, SMTP-gebruikersnaam en SMTP-server, maar niet het wachtwoord.
+
 Bij het invullen van deelnemersmails en testmails wordt het door Gmail toegevoegde
 attribuut `data-saferedirecturl` verwijderd. De gewone `href`-link blijft behouden.
 

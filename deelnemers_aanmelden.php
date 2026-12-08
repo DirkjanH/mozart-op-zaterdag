@@ -11,6 +11,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 
 require_once __DIR__ . '/connections/MozartopZaterdag.php';
 require_once __DIR__ . '/vendor/autoload.php';
+require_once __DIR__ . '/includes/mail.inc.php';
 require_once __DIR__ . '/includes/deelnemer_wijzigingsdatum.php';
 require_once __DIR__ . '/includes/mail_tracking.php';
 require_once __DIR__ . '/includes/aanmelding.inc.php';
@@ -64,41 +65,6 @@ function nederlandseDatum(DateTimeInterface $datum): string
     ];
 
     return $datum->format('j') . ' ' . $maanden[(int) $datum->format('n')] . ' ' . $datum->format('Y');
-}
-
-function leesAanmeldMailInstellingen(): array
-{
-    $gebruikersnaam = getenv('MOZART_GMAIL_USERNAME') ?: 'info@mozartopzaterdag.nl';
-    $wachtwoord = getenv('MOZART_GMAIL_APP_PASSWORD') ?: '';
-    $bestand = __DIR__ . '/includes/_tst/MOZART_GMAIL_USERNAME.txt';
-    if ($wachtwoord !== '' || !is_readable($bestand)) {
-        return [$gebruikersnaam, preg_replace('/\s+/', '', $wachtwoord)];
-    }
-
-    $ongelabeldeRegels = [];
-    foreach (preg_split('/\r\n|\r|\n/', trim((string) file_get_contents($bestand))) as $regel) {
-        $regel = trim($regel);
-        if ($regel === '' || str_starts_with($regel, '#')) {
-            continue;
-        }
-        if (preg_match('/^([^:=]+)\s*[:=]\s*(.*)$/', $regel, $delen)) {
-            $naam = strtolower(trim($delen[1]));
-            $waarde = trim($delen[2]);
-            if (in_array($naam, ['username', 'gebruikersnaam', 'gmail_username', 'mozart_gmail_username'], true)) {
-                $gebruikersnaam = $waarde;
-            } elseif (in_array($naam, ['password', 'wachtwoord', 'app_password', 'gmail_app_password', 'mozart_gmail_app_password'], true)) {
-                $wachtwoord = preg_replace('/\s+/', '', $waarde);
-            }
-        } else {
-            $ongelabeldeRegels[] = $regel;
-        }
-    }
-    if ($wachtwoord === '' && isset($ongelabeldeRegels[1])) {
-        $gebruikersnaam = $ongelabeldeRegels[0];
-        $wachtwoord = preg_replace('/\s+/', '', $ongelabeldeRegels[1]);
-    }
-
-    return [$gebruikersnaam, $wachtwoord];
 }
 
 $melding = '';
@@ -299,7 +265,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $foutmelding === '') {
         $waarschuwingMislukt = false;
         if ($verwerkteAanmelding['waarschuwingen'] !== []) {
             try {
-                [$gmailGebruikersnaam, $gmailAppWachtwoord] = leesAanmeldMailInstellingen();
+                [$gmailGebruikersnaam, $gmailAppWachtwoord] = leesMailInstellingen();
                 if ($gmailAppWachtwoord === '') {
                     throw new RuntimeException('Gmail-app-wachtwoord ontbreekt in de configuratie.');
                 }
@@ -355,7 +321,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $foutmelding === '') {
             $melding = 'Gegevens succesvol opgeslagen. De bevestigingsmail was al eerder verstuurd.';
         } else {
         try {
-            [$gmailGebruikersnaam, $gmailAppWachtwoord] = leesAanmeldMailInstellingen();
+            [$gmailGebruikersnaam, $gmailAppWachtwoord] = leesMailInstellingen();
             if ($gmailAppWachtwoord === '') {
                 throw new RuntimeException('Gmail-app-wachtwoord ontbreekt in de configuratie.');
             }
