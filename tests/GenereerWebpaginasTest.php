@@ -6,6 +6,57 @@ require_once __DIR__ . '/../includes/bezetting.inc.php';
 
 final class GenereerWebpaginasTest extends TestCase
 {
+    public function testGegenereerdePaginaControleertDeBestaandeSessie(): void
+    {
+        $bron = file_get_contents(__DIR__ . '/../onderhoud/genereer_webpaginas.php');
+        self::assertNotFalse($bron);
+        self::assertSame(1, preg_match('/^\h*\$gegenereerd = (.+);\h*\r?$/m', $bron, $overeenkomst));
+        $paginaBegin = eval('return ' . $overeenkomst[1] . ';');
+        self::assertIsString($paginaBegin);
+
+        $sessieMap = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mozart-sessie-' . bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($sessieMap));
+        $sessieId = bin2hex(random_bytes(16));
+        $sessieStart = 'session_id(' . var_export($sessieId, true) . ');';
+
+        try {
+            foreach ([true, false] as $ingelogd) {
+                $this->voerSessieProcesUit(
+                    $sessieMap,
+                    $sessieStart . 'session_start(); $_SESSION["ingelogd"] = '
+                    . var_export($ingelogd, true) . '; session_write_close();'
+                );
+                $uitvoer = $this->voerSessieProcesUit(
+                    $sessieMap,
+                    $sessieStart . '$_SERVER["REQUEST_URI"] = "/2026-09-26/index.php";'
+                    . 'eval(' . var_export('?>' . $paginaBegin, true) . '); echo "pagina bereikbaar";'
+                );
+                self::assertSame($ingelogd ? 'pagina bereikbaar' : '', $uitvoer);
+            }
+        } finally {
+            $this->voerSessieProcesUit($sessieMap, $sessieStart . 'session_start(); session_destroy();');
+            rmdir($sessieMap);
+        }
+    }
+
+    private function voerSessieProcesUit(string $sessieMap, string $code): string
+    {
+        $proces = proc_open(
+            [PHP_BINARY, '-d', 'session.save_path=' . $sessieMap, '-d', 'session.use_cookies=0', '-d', 'session.use_strict_mode=0', '-r', $code],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            __DIR__
+        );
+        self::assertIsResource($proces);
+        fclose($pipes[0]);
+        $uitvoer = stream_get_contents($pipes[1]);
+        $fouten = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        self::assertSame(0, proc_close($proces), (string) $fouten);
+        return (string) $uitvoer;
+    }
+
     public function testDatumInKoppaginaWordtNederlandsGetoond(): void
     {
         $bron = file_get_contents(__DIR__ . '/../onderhoud/genereer_webpaginas.php');

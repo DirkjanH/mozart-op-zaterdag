@@ -540,7 +540,7 @@ PHP
             } else {
                 $bezettingHtml .= "        <p>Hier wordt binnenkort de bezetting getoond</p>\n";
             }
-            $gegenereerd = '<?php require_once \'../includes/inloggen.php\'; ?>' . "\n";
+            $gegenereerd = '<?php require_once __DIR__ . \'/../includes/inloggen.php\'; ?>' . "\n";
             $gegenereerd .= '<!DOCTYPE html>' . "\n<html lang=\"nl\">\n<head>\n";
             $gegenereerd .= '    <meta charset="UTF-8">' . "\n";
             $gegenereerd .= '    <meta name="viewport" content="width=device-width, initial-scale=1">' . "\n";
