@@ -1,0 +1,6 @@
+services:
+  mozartopzaterdag:
+    image: mozartopzaterdag
+    build:
+      context: .
+      dockerfile: ./Dockerfile
