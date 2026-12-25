@@ -181,7 +181,60 @@ final class AanmeldingTest extends TestCase
         self::assertSame(1, $resultaat['deelnemer_id']);
         self::assertSame([], $resultaat['waarschuwingen']);
         self::assertSame('ja', $pdo->query('SELECT status FROM activiteit_deelnemers WHERE deelnemer_id = 1 AND activiteit_id = 1')->fetchColumn());
+        self::assertNotNull($pdo->query('SELECT beschikbaar_sinds FROM activiteit_deelnemers WHERE deelnemer_id = 1 AND activiteit_id = 1')->fetchColumn());
         self::assertSame(2, (int) $pdo->query('SELECT instrument_id FROM deelnemer_instrumenten WHERE deelnemer_id = 1')->fetchColumn());
+    }
+
+    public function testBeschikbaarheidsdatumBlijftBijJaEnMisschienEnBegintOpnieuwNaNee(): void
+    {
+        $pdo = $this->database();
+        $gegevens = [
+            'voornaam' => 'Ada', 'achternaam' => 'Speler', 'email' => 'ada@example.org',
+            'telefoon' => null, 'postcode' => null, 'plaats' => null, 'muzikale_ervaring' => null,
+            'opmerkingen' => null, 'op_de_hoogte_houden' => 1,
+        ];
+        verwerkAanmelding($pdo, $gegevens, [], [1 => 'ja', 2 => 'nee']);
+        $pdo->exec("UPDATE activiteit_deelnemers SET beschikbaar_sinds = '2026-01-02 12:00:00' WHERE activiteit_id = 1");
+
+        verwerkAanmelding($pdo, $gegevens, [], [1 => 'misschien', 2 => 'ja']);
+        self::assertSame('2026-01-02 12:00:00', $pdo->query('SELECT beschikbaar_sinds FROM activiteit_deelnemers WHERE activiteit_id = 1')->fetchColumn());
+        self::assertNotNull($pdo->query('SELECT beschikbaar_sinds FROM activiteit_deelnemers WHERE activiteit_id = 2')->fetchColumn());
+
+        verwerkAanmelding($pdo, $gegevens, [], [1 => 'nee']);
+        self::assertNull($pdo->query('SELECT beschikbaar_sinds FROM activiteit_deelnemers WHERE activiteit_id = 1')->fetchColumn());
+        verwerkAanmelding($pdo, $gegevens, [], [1 => 'misschien']);
+        self::assertNotNull($pdo->query('SELECT beschikbaar_sinds FROM activiteit_deelnemers WHERE activiteit_id = 1')->fetchColumn());
+        self::assertNotSame('2026-01-02 12:00:00', $pdo->query('SELECT beschikbaar_sinds FROM activiteit_deelnemers WHERE activiteit_id = 1')->fetchColumn());
+
+        $pdo->exec('UPDATE activiteit_deelnemers SET beschikbaar_sinds = NULL WHERE activiteit_id = 1');
+        verwerkAanmelding($pdo, $gegevens, [], [1 => 'ja']);
+        self::assertNull($pdo->query('SELECT beschikbaar_sinds FROM activiteit_deelnemers WHERE activiteit_id = 1')->fetchColumn());
+    }
+
+    public function testBeschikbaarheidsoverzichtSorteertPerInstrumentOpAanmeldmoment(): void
+    {
+        $pdo = $this->database();
+        $pdo->sqliteCreateFunction('REGEXP', static fn ($patroon, $tekst): int => preg_match('/' . $patroon . '/i', $tekst));
+        $pdo->exec(
+            "CREATE TABLE instrumenten (id INTEGER PRIMARY KEY, naam TEXT);
+             INSERT INTO instrumenten VALUES (1, 'Viool'), (2, 'Cello');
+             INSERT INTO deelnemers (id, voornaam, achternaam) VALUES
+                 (1, 'A', 'Speler'), (2, 'B', 'Speler'), (3, 'C', 'Speler'), (4, 'D', 'Speler');
+             INSERT INTO activiteit_deelnemers (activiteit_id, deelnemer_id, status, toegelaten, instrument_id, partij, beschikbaar_sinds) VALUES
+                 (1, 1, 'ja', 1, 1, '1', '2026-02-01 10:00:00'),
+                 (1, 2, 'misschien', 1, 1, '2', '2026-01-01 10:00:00'),
+                 (1, 3, 'ja', 1, 1, 'concertmeester', NULL),
+                 (1, 4, 'ja', 1, 2, NULL, '2025-01-01 10:00:00');"
+        );
+        $bron = file_get_contents(__DIR__ . '/../onderhoud/beschikbaarheid.php');
+        $begin = strpos($bron, '$filter = $toonModus');
+        $einde = strpos($bron, '$stmt->execute([$activiteitId]);', $begin);
+        $activiteitId = 1;
+        foreach (['ja_misschien', 'toegelaten'] as $toonModus) {
+            eval(substr($bron, $begin, $einde - $begin));
+            $stmt->execute([$activiteitId]);
+            self::assertSame([2, 1, 3, 4], array_map('intval', array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'id')));
+        }
     }
 
     public function testBestaandeEendubbeleDeelnemersWordenSamengevoegdMetNieuweGegevens(): void
@@ -203,6 +256,7 @@ final class AanmeldingTest extends TestCase
             INSERT INTO deelnemer_wijzigingen VALUES (2, '2026-01-02');
             INSERT INTO mail_tracking VALUES ('token', 2, 2, 'speler@example.org', NULL, NULL);"
         );
+        $pdo->exec("UPDATE activiteit_deelnemers SET beschikbaar_sinds = '2026-01-01 10:00:00' WHERE activiteit_id = 2");
 
         $resultaat = verwerkAanmelding(
             $pdo,
@@ -233,6 +287,7 @@ final class AanmeldingTest extends TestCase
         self::assertSame([3], array_map('intval', $pdo->query('SELECT instrument_id FROM deelnemer_instrumenten WHERE deelnemer_id = 1')->fetchAll(PDO::FETCH_COLUMN)));
         self::assertSame('misschien', $pdo->query('SELECT status FROM activiteit_deelnemers WHERE activiteit_id = 2 AND deelnemer_id = 1')->fetchColumn());
         self::assertSame('2026-01-01', $pdo->query('SELECT uitnodiging_verstuurd_op FROM activiteit_deelnemers WHERE activiteit_id = 2 AND deelnemer_id = 1')->fetchColumn());
+        self::assertSame('2026-01-01 10:00:00', $pdo->query('SELECT beschikbaar_sinds FROM activiteit_deelnemers WHERE activiteit_id = 2 AND deelnemer_id = 1')->fetchColumn());
         self::assertSame(1, (int) $pdo->query('SELECT deelnemer_id FROM mail_tracking WHERE token = "token"')->fetchColumn());
         self::assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM deelnemer_wijzigingen WHERE deelnemer_id = 1')->fetchColumn());
     }
@@ -283,7 +338,7 @@ final class AanmeldingTest extends TestCase
             CREATE TABLE deelnemer_instrumenten (deelnemer_id INTEGER, instrument_id INTEGER);
             CREATE TABLE activiteit_deelnemers (
                 activiteit_id INTEGER, deelnemer_id INTEGER, status TEXT, toegelaten INTEGER,
-                instrument_id INTEGER, partij TEXT, uitnodiging_verstuurd_op TEXT,
+                instrument_id INTEGER, partij TEXT, uitnodiging_verstuurd_op TEXT, beschikbaar_sinds TEXT,
                 PRIMARY KEY (activiteit_id, deelnemer_id)
             );
             CREATE TABLE activiteiten (id INTEGER PRIMARY KEY, datum TEXT, plaats TEXT, omschrijving TEXT);

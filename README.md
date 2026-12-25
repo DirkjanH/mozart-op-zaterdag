@@ -5,6 +5,13 @@
 De PHP-pagina's gaan uit van het reeds bijgewerkte databaseschema en voeren geen
 automatische `ALTER TABLE`-opdrachten uit. De losse migratiebestanden in [SQL](SQL)
 blijven bewaard; voer deze niet opnieuw uit op een database waarop ze al zijn toegepast.
+Voor de datum in het beschikbaarheidsoverzicht is
+[de migratie beschikbaar-sinds](SQL/2026-12-25-beschikbaar-sinds.sql) nodig.
+Bestaande beschikbaarheden krijgen geen geschatte datum. Vanaf de migratie wordt
+het tijdstip vastgelegd zodra iemand van nee naar ja/misschien gaat of zich nieuw
+als ja/misschien aanmeldt. Wisselen tussen ja en misschien behoudt het tijdstip.
+Bij het bewerken van een deelnemer staat ook wanneer diens beschikbaarheid
+voor het laatst is gewijzigd; oudere wijzigingen zijn onbekend.
 
 ## Plaatsingen per halfjaar mailen
 

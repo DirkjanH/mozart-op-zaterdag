@@ -158,6 +158,7 @@ function verwerkAanmelding(
     $pdo->beginTransaction();
 
     try {
+        $beschikbaarheidGewijzigd = false;
         $genormaliseerdEmail = strtolower(trim((string) $gegevens['email']));
         $lockToevoeging = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
         $stmt = $pdo->prepare('SELECT id FROM deelnemers WHERE LOWER(TRIM(email)) = ? ORDER BY id' . $lockToevoeging);
@@ -209,13 +210,13 @@ function verwerkAanmelding(
             );
             $voegActiviteitToe = $pdo->prepare(
                 'INSERT INTO activiteit_deelnemers
-                    (activiteit_id, deelnemer_id, status, toegelaten, instrument_id, partij, uitnodiging_verstuurd_op)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)'
+                    (activiteit_id, deelnemer_id, status, toegelaten, instrument_id, partij, uitnodiging_verstuurd_op, beschikbaar_sinds)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $werkToelatingBij = $pdo->prepare(
                 'UPDATE activiteit_deelnemers
                  SET status = ?, toegelaten = ?, instrument_id = ?, partij = ?,
-                     uitnodiging_verstuurd_op = COALESCE(?, uitnodiging_verstuurd_op)
+                     uitnodiging_verstuurd_op = COALESCE(?, uitnodiging_verstuurd_op), beschikbaar_sinds = ?
                  WHERE activiteit_id = ? AND deelnemer_id = ?'
             );
             $verplaatsTracking = $pdo->prepare('UPDATE mail_tracking SET deelnemer_id = ? WHERE deelnemer_id = ?');
@@ -236,6 +237,7 @@ function verwerkAanmelding(
                     $controleActiviteit->execute([(int) $activiteit['activiteit_id'], $deelnemerId]);
                     $bestaandeActiviteit = $controleActiviteit->fetch(PDO::FETCH_ASSOC);
                     if ($bestaandeActiviteit === false) {
+                        $beschikbaarheidGewijzigd = true;
                         $voegActiviteitToe->execute([
                             (int) $activiteit['activiteit_id'],
                             $deelnemerId,
@@ -244,17 +246,20 @@ function verwerkAanmelding(
                             $activiteit['instrument_id'],
                             $activiteit['partij'],
                             $activiteit['uitnodiging_verstuurd_op'],
+                            $activiteit['beschikbaar_sinds'],
                         ]);
                     } elseif (
                         (int) $activiteit['toegelaten'] === 1
                         && (int) $bestaandeActiviteit['toegelaten'] !== 1
                     ) {
+                        $beschikbaarheidGewijzigd = $beschikbaarheidGewijzigd || $bestaandeActiviteit['status'] !== $activiteit['status'];
                         $werkToelatingBij->execute([
                             $activiteit['status'],
                             $activiteit['toegelaten'],
                             $activiteit['instrument_id'],
                             $activiteit['partij'],
                             $activiteit['uitnodiging_verstuurd_op'],
+                            $activiteit['beschikbaar_sinds'],
                             (int) $activiteit['activiteit_id'],
                             $deelnemerId,
                         ]);
@@ -302,10 +307,13 @@ function verwerkAanmelding(
              WHERE ad.activiteit_id = ? AND ad.deelnemer_id = ?'
         );
         $werkStatusBij = $pdo->prepare(
-            'UPDATE activiteit_deelnemers SET status = ? WHERE activiteit_id = ? AND deelnemer_id = ?'
+            "UPDATE activiteit_deelnemers
+             SET beschikbaar_sinds = CASE WHEN ? = 'nee' THEN NULL WHEN status = 'nee' THEN CURRENT_TIMESTAMP ELSE beschikbaar_sinds END,
+                 status = ? WHERE activiteit_id = ? AND deelnemer_id = ?"
         );
         $voegStatusToe = $pdo->prepare(
-            'INSERT INTO activiteit_deelnemers (activiteit_id, deelnemer_id, status) VALUES (?, ?, ?)'
+            "INSERT INTO activiteit_deelnemers (activiteit_id, deelnemer_id, status, beschikbaar_sinds)
+             VALUES (?, ?, ?, CASE WHEN ? IN ('ja', 'misschien') THEN CURRENT_TIMESTAMP ELSE NULL END)"
         );
         foreach ($beschikbaarheden as $activiteitId => $status) {
             $activiteitId = (int) $activiteitId;
@@ -328,12 +336,17 @@ function verwerkAanmelding(
             }
 
             if ($huidigeInschrijving === false) {
-                $voegStatusToe->execute([$activiteitId, $deelnemerId, $status]);
+                $voegStatusToe->execute([$activiteitId, $deelnemerId, $status, $status]);
+                $beschikbaarheidGewijzigd = true;
             } else {
-                $werkStatusBij->execute([$status, $activiteitId, $deelnemerId]);
+                $werkStatusBij->execute([$status, $status, $activiteitId, $deelnemerId]);
+                $beschikbaarheidGewijzigd = $beschikbaarheidGewijzigd || $huidigeInschrijving['status'] !== $status;
             }
         }
 
+        if ($beschikbaarheidGewijzigd) {
+            $pdo->prepare('UPDATE deelnemers SET beschikbaarheid_gewijzigd_op = CURRENT_TIMESTAMP WHERE id = ?')->execute([$deelnemerId]);
+        }
         $pdo->commit();
         return ['deelnemer_id' => $deelnemerId, 'waarschuwingen' => $waarschuwingen];
     } catch (Throwable $e) {

@@ -107,14 +107,25 @@ if (isset($_POST['actie']) && $_POST['actie'] === 'opslaan') {
         foreach ($activiteiten as $activiteit) {
             $veld = 'status_' . $activiteit['id'];
             $status = $_POST[$veld] ?? '';
+            $stmt = $pdo->prepare('SELECT status FROM activiteit_deelnemers WHERE activiteit_id = ? AND deelnemer_id = ?');
+            $stmt->execute([$activiteit['id'], $id]);
+            $oudeStatus = $stmt->fetchColumn();
             if ($status === '') {
                 $pdo->prepare('DELETE FROM activiteit_deelnemers WHERE activiteit_id = ? AND deelnemer_id = ?')
                     ->execute([$activiteit['id'], $id]);
             } else {
                 $pdo->prepare(
-                    'INSERT INTO activiteit_deelnemers (activiteit_id, deelnemer_id, status) VALUES (?, ?, ?)
-                     ON DUPLICATE KEY UPDATE status = VALUES(status)'
-                )->execute([$activiteit['id'], $id, $status]);
+                    "INSERT INTO activiteit_deelnemers (activiteit_id, deelnemer_id, status, beschikbaar_sinds)
+                     VALUES (?, ?, ?, CASE WHEN ? IN ('ja', 'misschien') THEN CURRENT_TIMESTAMP ELSE NULL END)
+                     ON DUPLICATE KEY UPDATE beschikbaar_sinds = CASE
+                         WHEN VALUES(status) = 'nee' THEN NULL
+                         WHEN status = 'nee' THEN CURRENT_TIMESTAMP
+                         ELSE beschikbaar_sinds END,
+                     status = VALUES(status)"
+                )->execute([$activiteit['id'], $id, $status, $status]);
+            }
+            if (($oudeStatus === false ? '' : $oudeStatus) !== $status) {
+                $pdo->prepare('UPDATE deelnemers SET beschikbaarheid_gewijzigd_op = CURRENT_TIMESTAMP WHERE id = ?')->execute([$id]);
             }
         }
 
