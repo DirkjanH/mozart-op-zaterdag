@@ -91,4 +91,41 @@ final class MailTest extends TestCase
         self::assertStringNotContainsString('250 2.0.0 Ok', $melding);
         self::assertStringNotContainsString($mailer->Password, $melding);
     }
+
+    public function testBeschikbaarheidsmailStuurtCcEnGeenDubbeleKopie(): void
+    {
+        $bron = file_get_contents(__DIR__ . '/../onderhoud/beschikbaarheid.php');
+        $begin = strpos($bron, 'if ($testModus) {', strpos($bron, '$mailer->addReplyTo'));
+        $einde = strpos($bron, '$mailer->isHTML(true);', $begin);
+        $ontvangersCode = substr($bron, $begin, $einde - $begin);
+        $begin = strpos($bron, "if (!\$testModus && strcasecmp(\$speler['email'], 'dirkjan@pellegrina.net')");
+        $einde = strpos($bron, "if (\$actie === 'vrijgekomen_plaats_bezet_met_mail'", $begin);
+        $kopieCode = substr($bron, $begin, $einde - $begin);
+        $mailOnderwerpGeneriek = 'Onderwerp';
+        $mailTekstGeneriek = 'Beste ...';
+
+        foreach ([
+            ['speler@example.org', false, ['info@mozartopzaterdag.nl']],
+            ['INFO@mozartopzaterdag.nl', false, []],
+            ['speler@example.org', true, []],
+        ] as [$email, $testModus, $verwachteCc]) {
+            $speler = ['email' => $email, 'voornaam' => 'Speler', 'achternaam' => 'Voorbeeld'];
+            $mailer = new class(true) extends PHPMailer {
+                public function send(): bool
+                {
+                    return true;
+                }
+            };
+            eval($ontvangersCode);
+            self::assertSame($testModus ? 'dirkjan@pellegrina.net' : $email, $mailer->getToAddresses()[0][0]);
+            self::assertSame($verwachteCc, array_column($mailer->getCcAddresses(), 0));
+
+            eval($kopieCode);
+            self::assertSame('dirkjan@pellegrina.net', $mailer->getToAddresses()[0][0]);
+            self::assertSame([], $mailer->getCcAddresses());
+            if (!$testModus) {
+                self::assertSame($mailTekstGeneriek, $mailer->Body);
+            }
+        }
+    }
 }

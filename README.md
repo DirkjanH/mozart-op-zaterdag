@@ -53,6 +53,10 @@ afzender, SMTP-gebruikersnaam en SMTP-server, maar niet het wachtwoord.
 Bij het invullen van deelnemersmails en testmails wordt het door Gmail toegevoegde
 attribuut `data-saferedirecturl` verwijderd. De gewone `href`-link blijft behouden.
 
+Mails vanuit **Beschikbaarheid** gaan in cc naar info@mozartopzaterdag.nl.
+Dirkjan ontvangt daarnaast de bestaande aparte, gedeeltelijk geanonimiseerde
+kopie. In testmodus gaat de mail alleen naar Dirkjan.
+
 ## Beheersessie
 
 Na inloggen blijft de beheerder op dit apparaat aangemeld, ook na het sluiten en

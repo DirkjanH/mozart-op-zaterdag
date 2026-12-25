@@ -428,6 +428,9 @@ if (isset($_POST['actie'], $_POST['deelnemer_id'], $_POST['activiteit_id'])) {
                 } else {
                     $ontvangerEmail = $speler['email'];
                     $mailer->addAddress($ontvangerEmail, trim($speler['voornaam'] . ' ' . $speler['achternaam']));
+                    if (strcasecmp($ontvangerEmail, 'info@mozartopzaterdag.nl') !== 0) {
+                        $mailer->addCC('info@mozartopzaterdag.nl', 'Mozart op Zaterdag');
+                    }
                 }
                 $mailer->isHTML(true);
                 $onderwerpWaarde = $_POST['mail_' . $mailtype . '_onderwerp'] ?? '';
@@ -495,6 +498,7 @@ if (isset($_POST['actie'], $_POST['deelnemer_id'], $_POST['activiteit_id'])) {
                 }
                 if (!$testModus && strcasecmp($speler['email'], 'dirkjan@pellegrina.net') !== 0) {
                     $mailer->clearAddresses();
+                    $mailer->clearCCs();
                     $mailer->clearAttachments();
                     $mailer->addAddress('dirkjan@pellegrina.net', 'Dirkjan Horringa');
                     $mailer->Subject = html_entity_decode(strip_tags($mailOnderwerpGeneriek), ENT_QUOTES, 'UTF-8');
