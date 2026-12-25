@@ -459,8 +459,6 @@ if (isset($_POST['actie'], $_POST['deelnemer_id'], $_POST['activiteit_id'])) {
                 };
                 $mailTekst = $ingevuldeMail ?: $standaardTekstVoorType;
                 $mailOnderwerp = $ingevuldOnderwerp ?: $standaardOnderwerpVoorType;
-                $mailTekstRuw = $mailTekst;
-                $mailOnderwerpRuw = $mailOnderwerp;
                 $plaats = match ($speler['plaats']) {
                     'Marnixzaal' => 'de Marnixzaal aan het Domplein',
                     'Stadsklooster' => 'het Stadsklooster',
@@ -470,13 +468,6 @@ if (isset($_POST['actie'], $_POST['deelnemer_id'], $_POST['activiteit_id'])) {
                 $activiteitUrl = 'https://mozartopzaterdag.nl/' . date('Y-m-d', strtotime($speler['datum'])) . '/';
                 $invoegcodes = ['{{voornaam}}', '{{achternaam}}', '{{datum}}', '{{plaats}}', '{{instrument}}', '{{partij_tekst}}', '{{omschrijving}}', '{{aanmeldlink}}', '{{activiteit_url}}', '{voornaam}', '{achternaam}', '{datum}', '{plaats}', '{instrument}', '{partij}'];
                 $invoegwaarden = [$naam, htmlspecialchars($speler['achternaam'], ENT_QUOTES, 'UTF-8'), $datum, htmlspecialchars($plaats, ENT_QUOTES, 'UTF-8'), htmlspecialchars($speler['instrument'] ?? '', ENT_QUOTES, 'UTF-8'), $partijTekst, htmlspecialchars($speler['omschrijving'] ?? '', ENT_QUOTES, 'UTF-8'), $aanmeldlink, $activiteitUrl, $naam, htmlspecialchars($speler['achternaam'], ENT_QUOTES, 'UTF-8'), $datum, htmlspecialchars($plaats, ENT_QUOTES, 'UTF-8'), htmlspecialchars($speler['instrument'] ?? '', ENT_QUOTES, 'UTF-8'), $partij];
-                // Kopie voor Dirkjan: alleen de aanhef ingevuld ('Beste ...'), overige velden blanco.
-                $invoegwaardenGeneriek = array_map(
-                    static fn (string $code): string => in_array($code, ['{{voornaam}}', '{voornaam}'], true) ? '...' : '',
-                    $invoegcodes
-                );
-                $mailTekstGeneriek = str_replace($invoegcodes, $invoegwaardenGeneriek, $mailTekstRuw);
-                $mailOnderwerpGeneriek = str_replace($invoegcodes, $invoegwaardenGeneriek, $mailOnderwerpRuw);
                 $mailTekst = str_replace($invoegcodes, $invoegwaarden, $mailTekst);
                 $mailOnderwerp = str_replace($invoegcodes, $invoegwaarden, $mailOnderwerp);
                 $mailer->Subject = ($testModus ? '[TEST] ' : '') . html_entity_decode(strip_tags($mailOnderwerp), ENT_QUOTES, 'UTF-8');
@@ -495,16 +486,6 @@ if (isset($_POST['actie'], $_POST['deelnemer_id'], $_POST['activiteit_id'])) {
                         error_log('Beschikbaarheid: mail verzonden, maar mailtype niet geregistreerd: ' . $e->getMessage());
                         $mailTrackingFout = true;
                     }
-                }
-                if (!$testModus && strcasecmp($speler['email'], 'dirkjan@pellegrina.net') !== 0) {
-                    $mailer->clearAddresses();
-                    $mailer->clearCCs();
-                    $mailer->clearAttachments();
-                    $mailer->addAddress('dirkjan@pellegrina.net', 'Dirkjan Horringa');
-                    $mailer->Subject = html_entity_decode(strip_tags($mailOnderwerpGeneriek), ENT_QUOTES, 'UTF-8');
-                    $mailer->Body = $mailTekstGeneriek;
-                    $mailer->AltBody = trim(html_entity_decode(strip_tags($mailTekstGeneriek), ENT_QUOTES, 'UTF-8'));
-                    $mailer->send();
                 }
                 if ($actie === 'vrijgekomen_plaats_bezet_met_mail' && !$testModus) {
                     try {
@@ -526,19 +507,19 @@ if (isset($_POST['actie'], $_POST['deelnemer_id'], $_POST['activiteit_id'])) {
                 if ($testModus) {
                     $melding = 'Testmail alleen naar dirkjan@pellegrina.net verstuurd.';
                 } elseif ($actie === 'toelaten_met_mail') {
-                    $melding = 'Bevestigingsmail verstuurd met kopie naar Dirkjan; toelatingsstatus blijft ongewijzigd.';
+                    $melding = 'Bevestigingsmail verstuurd; toelatingsstatus blijft ongewijzigd.';
                 } elseif ($actie === 'uitnodigen') {
-                    $melding = 'Uitnodiging verstuurd met kopie naar Dirkjan; toelating blijft onbeoordeeld.';
+                    $melding = 'Uitnodiging verstuurd; toelating blijft onbeoordeeld.';
                 } elseif ($actie === 'instrument_niet_nodig_met_mail') {
-                    $melding = 'Mail over niet benodigd instrument verstuurd met kopie naar Dirkjan; toelating blijft ongewijzigd.';
+                    $melding = 'Mail over niet benodigd instrument verstuurd; toelating blijft ongewijzigd.';
                 } elseif ($actie === 'vrijgekomen_plaats_bezet_met_mail') {
                     $melding = $testModus
                         ? 'Testmail alleen naar dirkjan@pellegrina.net verstuurd; de deelnemersstatus is ongewijzigd.'
                         : ($uitnodigingAfgehandeld
-                            ? 'Mail dat de vrijgekomen plaats alweer bezet is verstuurd met kopie naar Dirkjan; deelnemer is niet meer nodig.'
+                            ? 'Mail dat de vrijgekomen plaats alweer bezet is verstuurd; deelnemer is niet meer nodig.'
                             : 'Mail verstuurd, maar de deelnemersstatus kon niet worden bijgewerkt. Controleer de status handmatig.');
                 } else {
-                    $melding = 'Afwijzingsmail verstuurd met kopie naar Dirkjan; toelatingsstatus blijft ongewijzigd.';
+                    $melding = 'Afwijzingsmail verstuurd; toelatingsstatus blijft ongewijzigd.';
                 }
                 if ($mailTrackingFout) {
                     $melding .= ' De mailindicator kon niet worden geregistreerd.';

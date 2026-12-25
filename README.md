@@ -54,8 +54,7 @@ Bij het invullen van deelnemersmails en testmails wordt het door Gmail toegevoeg
 attribuut `data-saferedirecturl` verwijderd. De gewone `href`-link blijft behouden.
 
 Mails vanuit **Beschikbaarheid** gaan in cc naar info@mozartopzaterdag.nl.
-Dirkjan ontvangt daarnaast de bestaande aparte, gedeeltelijk geanonimiseerde
-kopie. In testmodus gaat de mail alleen naar Dirkjan.
+In testmodus gaat de mail alleen naar Dirkjan.
 
 ## Beheersessie
 
