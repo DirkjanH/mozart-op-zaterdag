@@ -317,9 +317,10 @@ if (isset($_POST['actie'], $_POST['deelnemer_id'], $_POST['activiteit_id'])) {
         http_response_code(400);
         exit('Onbekend instrument.');
     }
-    $stmt = $pdo->prepare('SELECT 1 FROM activiteit_deelnemers WHERE activiteit_id = ? AND deelnemer_id = ?');
+    $stmt = $pdo->prepare('SELECT status FROM activiteit_deelnemers WHERE activiteit_id = ? AND deelnemer_id = ?');
     $stmt->execute([$activiteitId, $deelnemerId]);
-    if (!$stmt->fetchColumn()) {
+    $oudeStatus = $stmt->fetchColumn();
+    if ($oudeStatus === false) {
         http_response_code(404);
         exit('Deze deelnemer is niet aan de gekozen activiteit gekoppeld.');
     }
@@ -332,6 +333,7 @@ if (isset($_POST['actie'], $_POST['deelnemer_id'], $_POST['activiteit_id'])) {
         }
     }
 
+    $opgeslagenStatus = null;
     if ($actie === 'status_opslaan') {
         if ($status === 'nee') {
             $stmt = $pdo->prepare('UPDATE activiteit_deelnemers SET instrument_id = ?, partij = ?, beschikbaar_sinds = NULL, status = ?, toegelaten = 0 WHERE activiteit_id = ? AND deelnemer_id = ?');
@@ -340,26 +342,35 @@ if (isset($_POST['actie'], $_POST['deelnemer_id'], $_POST['activiteit_id'])) {
             $stmt = $pdo->prepare("UPDATE activiteit_deelnemers SET instrument_id = ?, partij = ?, beschikbaar_sinds = CASE WHEN status = 'nee' THEN CURRENT_TIMESTAMP ELSE beschikbaar_sinds END, status = ? WHERE activiteit_id = ? AND deelnemer_id = ?");
             $stmt->execute([$instrumentId, $partij, $status, $activiteitId, $deelnemerId]);
         }
+        $opgeslagenStatus = $status;
         $melding = 'Status van deelnemer opgeslagen.';
     } elseif ($actie === 'toelating_intrekken') {
         $toegelatenWaarde = $status === 'nee' ? 0 : null;
         $stmt = $pdo->prepare("UPDATE activiteit_deelnemers SET instrument_id = ?, partij = ?, beschikbaar_sinds = CASE WHEN ? = 'nee' THEN NULL WHEN status = 'nee' THEN CURRENT_TIMESTAMP ELSE beschikbaar_sinds END, status = ?, toegelaten = ? WHERE activiteit_id = ? AND deelnemer_id = ?");
         $stmt->execute([$instrumentId, $partij, $status, $status, $toegelatenWaarde, $activiteitId, $deelnemerId]);
+        $opgeslagenStatus = $status;
         $melding = 'Toelating van deelnemer ingetrokken; de deelnemer is weer onbeoordeeld.';
     } elseif ($actie === 'toelaten' && $status === 'ja') {
         $stmt = $pdo->prepare("UPDATE activiteit_deelnemers SET instrument_id = ?, partij = ?, beschikbaar_sinds = CASE WHEN status = 'nee' THEN CURRENT_TIMESTAMP ELSE beschikbaar_sinds END, status = ?, toegelaten = 1 WHERE activiteit_id = ? AND deelnemer_id = ?");
         $stmt->execute([$instrumentId, $partij, $status, $activiteitId, $deelnemerId]);
+        $opgeslagenStatus = $status;
         $melding = 'Deelnemer toegelaten zonder e-mail.';
     } elseif ($actie === 'afwijzen' && in_array($status, ['ja', 'misschien'], true)) {
         $stmt = $pdo->prepare("UPDATE activiteit_deelnemers SET instrument_id = ?, partij = ?, beschikbaar_sinds = CASE WHEN status = 'nee' THEN CURRENT_TIMESTAMP ELSE beschikbaar_sinds END, status = ?, toegelaten = 0 WHERE activiteit_id = ? AND deelnemer_id = ?");
         $stmt->execute([$instrumentId, $partij, $status, $activiteitId, $deelnemerId]);
+        $opgeslagenStatus = $status;
         $melding = 'Deelnemer afgewezen zonder e-mail.';
     } elseif ($actie === 'instrument_niet_nodig_met_mail' && in_array($status, ['ja', 'misschien'], true)) {
         $stmt = $pdo->prepare("UPDATE activiteit_deelnemers SET instrument_id = ?, partij = ?, beschikbaar_sinds = NULL, status = 'nee', toegelaten = 0 WHERE activiteit_id = ? AND deelnemer_id = ?");
         $stmt->execute([$instrumentId, $partij, $activiteitId, $deelnemerId]);
+        $opgeslagenStatus = 'nee';
     } elseif (($actie === 'uitnodigen' && $status === 'misschien') || ($actie === 'afwijzen_met_mail' && in_array($status, ['ja', 'misschien'], true)) || ($actie === 'toelaten_met_mail' && in_array($status, ['ja', 'misschien'], true))) {
         $stmt = $pdo->prepare("UPDATE activiteit_deelnemers SET instrument_id = ?, partij = ?, beschikbaar_sinds = CASE WHEN status = 'nee' THEN CURRENT_TIMESTAMP ELSE beschikbaar_sinds END, status = ? WHERE activiteit_id = ? AND deelnemer_id = ?");
         $stmt->execute([$instrumentId, $partij, $status, $activiteitId, $deelnemerId]);
+        $opgeslagenStatus = $status;
+    }
+    if ($opgeslagenStatus !== null && $opgeslagenStatus !== $oudeStatus) {
+        $pdo->prepare('UPDATE deelnemers SET beschikbaarheid_gewijzigd_op = CURRENT_TIMESTAMP WHERE id = ?')->execute([$deelnemerId]);
     }
 
     // Vul de gekozen mail in en pas de persoonlijke velden toe.
@@ -496,6 +507,9 @@ if (isset($_POST['actie'], $_POST['deelnemer_id'], $_POST['activiteit_id'])) {
                         $stmt = $pdo->prepare("UPDATE activiteit_deelnemers SET beschikbaar_sinds = NULL, status = 'nee', toegelaten = 0 WHERE activiteit_id = ? AND deelnemer_id = ? AND status IN ('ja', 'misschien') AND uitnodiging_verstuurd_op IS NOT NULL");
                         $stmt->execute([$activiteitId, $deelnemerId]);
                         $uitnodigingAfgehandeld = $stmt->rowCount() === 1;
+                        if ($uitnodigingAfgehandeld) {
+                            $pdo->prepare('UPDATE deelnemers SET beschikbaarheid_gewijzigd_op = CURRENT_TIMESTAMP WHERE id = ?')->execute([$deelnemerId]);
+                        }
                     } catch (PDOException $e) {
                         error_log('Beschikbaarheid: mail verzonden, maar uitnodigingsstatus niet bijgewerkt: ' . $e->getMessage());
                         $uitnodigingAfgehandeld = false;

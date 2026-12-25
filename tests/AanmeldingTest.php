@@ -88,7 +88,7 @@ final class AanmeldingTest extends TestCase
         $pdo->exec(
             "ALTER TABLE deelnemer_instrumenten ADD COLUMN voorkeuren TEXT;
              INSERT INTO deelnemers VALUES
-                (1, 'Ada', 'Speler', 'ada@example.org', NULL, NULL, NULL, NULL, 'oud', 1, '2026-01-01');
+                (1, 'Ada', 'Speler', 'ada@example.org', NULL, NULL, NULL, NULL, 'oud', 1, '2026-01-01', NULL);
              INSERT INTO deelnemer_instrumenten (deelnemer_id, instrument_id) VALUES (1, 2);
              INSERT INTO activiteit_deelnemers (activiteit_id, deelnemer_id, status) VALUES (1, 1, 'ja');"
         );
@@ -128,7 +128,7 @@ final class AanmeldingTest extends TestCase
              CREATE TRIGGER muzikale_ervaring_verplicht BEFORE UPDATE ON deelnemers
              WHEN NEW.muzikale_ervaring IS NULL BEGIN SELECT RAISE(ABORT, 'muzikale_ervaring cannot be null'); END;
              INSERT INTO deelnemers VALUES
-                (1, 'Ada', 'Speler', 'ada@example.org', NULL, NULL, NULL, 'oud', 'oud', 1, '2026-01-01');
+                (1, 'Ada', 'Speler', 'ada@example.org', NULL, NULL, NULL, 'oud', 'oud', 1, '2026-01-01', NULL);
              INSERT INTO activiteit_deelnemers (activiteit_id, deelnemer_id, status) VALUES (1, 1, 'ja');"
         );
         $id = 1;
@@ -155,6 +155,7 @@ final class AanmeldingTest extends TestCase
         self::assertSame('Deelnemer opgeslagen.', $melding);
         self::assertSame(['', 'nieuw'], $pdo->query('SELECT muzikale_ervaring, opmerkingen FROM deelnemers WHERE id = 1')->fetch(PDO::FETCH_NUM));
         self::assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM activiteit_deelnemers WHERE deelnemer_id = 1 AND activiteit_id = 1')->fetchColumn());
+        self::assertNotNull($pdo->query('SELECT beschikbaarheid_gewijzigd_op FROM deelnemers WHERE id = 1')->fetchColumn());
     }
 
     public function testNieuweInschrijvingVoegtDeelnemerEnActiviteitenToe(): void
@@ -195,8 +196,12 @@ final class AanmeldingTest extends TestCase
         ];
         verwerkAanmelding($pdo, $gegevens, [], [1 => 'ja', 2 => 'nee']);
         $pdo->exec("UPDATE activiteit_deelnemers SET beschikbaar_sinds = '2026-01-02 12:00:00' WHERE activiteit_id = 1");
+        $pdo->exec("UPDATE deelnemers SET beschikbaarheid_gewijzigd_op = '2026-01-03 12:00:00'");
+        verwerkAanmelding($pdo, $gegevens, [], [1 => 'ja', 2 => 'nee']);
+        self::assertSame('2026-01-03 12:00:00', $pdo->query('SELECT beschikbaarheid_gewijzigd_op FROM deelnemers')->fetchColumn());
 
         verwerkAanmelding($pdo, $gegevens, [], [1 => 'misschien', 2 => 'ja']);
+        self::assertNotSame('2026-01-03 12:00:00', $pdo->query('SELECT beschikbaarheid_gewijzigd_op FROM deelnemers')->fetchColumn());
         self::assertSame('2026-01-02 12:00:00', $pdo->query('SELECT beschikbaar_sinds FROM activiteit_deelnemers WHERE activiteit_id = 1')->fetchColumn());
         self::assertNotNull($pdo->query('SELECT beschikbaar_sinds FROM activiteit_deelnemers WHERE activiteit_id = 2')->fetchColumn());
 
@@ -242,8 +247,8 @@ final class AanmeldingTest extends TestCase
         $pdo = $this->database();
         $pdo->exec(
             "INSERT INTO deelnemers VALUES
-                (1, 'Oud', 'Naam', 'speler@example.org', 'oud telefoon', 'oud postcode', 'Oud', 'Oud', 'Oud', 0, '2026-01-01'),
-                (2, 'Andere', 'Naam', 'SPELER@example.org', 'ander telefoon', 'ander postcode', 'Ander', 'Ander', 'Ander', 0, '2026-01-02');
+                (1, 'Oud', 'Naam', 'speler@example.org', 'oud telefoon', 'oud postcode', 'Oud', 'Oud', 'Oud', 0, '2026-01-01', NULL),
+                (2, 'Andere', 'Naam', 'SPELER@example.org', 'ander telefoon', 'ander postcode', 'Ander', 'Ander', 'Ander', 0, '2026-01-02', NULL);
             INSERT INTO deelnemer_instrumenten VALUES (1, 1), (2, 2);
             INSERT INTO activiteit_deelnemers
                 (activiteit_id, deelnemer_id, status, toegelaten, instrument_id, partij, uitnodiging_verstuurd_op)
@@ -297,7 +302,7 @@ final class AanmeldingTest extends TestCase
         $pdo = $this->database();
         $pdo->exec(
             "INSERT INTO deelnemers VALUES
-                (1, 'Ada', 'Speler', 'ada@example.org', NULL, NULL, NULL, NULL, NULL, 1, '2026-01-01');
+                (1, 'Ada', 'Speler', 'ada@example.org', NULL, NULL, NULL, NULL, NULL, 1, '2026-01-01', NULL);
             INSERT INTO activiteit_deelnemers
                 (activiteit_id, deelnemer_id, status, toegelaten, instrument_id, partij, uitnodiging_verstuurd_op)
             VALUES
@@ -333,7 +338,7 @@ final class AanmeldingTest extends TestCase
             'CREATE TABLE deelnemers (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, voornaam TEXT, achternaam TEXT, email TEXT,
                 telefoon TEXT, postcode TEXT, plaats TEXT, muzikale_ervaring TEXT, opmerkingen TEXT,
-                op_de_hoogte_houden INTEGER, laatst_gewijzigd_op TEXT
+                op_de_hoogte_houden INTEGER, laatst_gewijzigd_op TEXT, beschikbaarheid_gewijzigd_op TEXT
             );
             CREATE TABLE deelnemer_instrumenten (deelnemer_id INTEGER, instrument_id INTEGER);
             CREATE TABLE activiteit_deelnemers (
