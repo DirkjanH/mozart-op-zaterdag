@@ -53,8 +53,8 @@ final class GenereerWebpaginasTest extends TestCase
             eval($paginaCode);
             self::assertStringContainsString($html, $gegenereerd);
             self::assertLessThan(strpos($gegenereerd, '<h3>Partijen</h3>'), strpos($gegenereerd, '<img'));
-            self::assertStringContainsString('.activiteit-flyer { float: left; width: 350px; max-width: calc(100% - 40px); height: auto;', $gegenereerd);
-            self::assertStringContainsString('@media (max-width: 600px) { .activiteit-flyer { float: none; display: block; width: 100%; max-width: 100%; margin: 0 0 20px; } }', $gegenereerd);
+            self::assertStringContainsString('.activiteit-flyer { float: left; width: 350px; max-width: calc(100% - 25px); height: auto; margin: 0 25px 20px 0; }', $gegenereerd);
+            self::assertStringContainsString('@media (max-width: 600px) { .activiteit-flyer { float: none; display: block; width: 100%; max-width: 100%; } }', $gegenereerd);
         } finally {
             foreach ($bestanden as $bestand) {
                 if (is_file($map . DIRECTORY_SEPARATOR . $bestand)) {

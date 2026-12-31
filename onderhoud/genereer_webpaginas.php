@@ -573,7 +573,7 @@ PHP
             $gegenereerd .= '    <meta charset="UTF-8">' . "\n";
             $gegenereerd .= '    <meta name="viewport" content="width=device-width, initial-scale=1">' . "\n";
             $gegenereerd .= '    <title>' . html($titel) . "</title>\n    <link href=\"/css/moz.css\" rel=\"stylesheet\" type=\"text/css\">\n";
-            $gegenereerd .= "    <style>\n        .partijen-kolommen { column-count: 2; }\n        .activiteit-flyer { float: left; width: 350px; max-width: calc(100% - 40px); height: auto; margin: 0 20px 20px; }\n        @media (max-width: 600px) { .partijen-kolommen { column-count: 1; } }\n        @media (max-width: 600px) { .activiteit-flyer { float: none; display: block; width: 100%; max-width: 100%; margin: 0 0 20px; } }\n    </style>\n</head>\n<body>\n";
+            $gegenereerd .= "    <style>\n        .partijen-kolommen { column-count: 2; }\n        .activiteit-flyer { float: left; width: 350px; max-width: calc(100% - 25px); height: auto; margin: 0 25px 20px 0; }\n        @media (max-width: 600px) { .partijen-kolommen { column-count: 1; } }\n        @media (max-width: 600px) { .activiteit-flyer { float: none; display: block; width: 100%; max-width: 100%; } }\n    </style>\n</head>\n<body>\n";
             $gegenereerd .= "    <div class=\"w3-content w3-white w3-panel\" style=\"padding-bottom: 3em;\">\n";
             $gegenereerd .= "        <?php require_once '../navigatie.htm'; ?>\n";
             $gegenereerd .= '        <h3>Mozart op Zaterdag op ' . nederlandseDatum($datum) . ":</h3>\n";
