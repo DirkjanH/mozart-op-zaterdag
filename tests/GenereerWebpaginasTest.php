@@ -150,6 +150,30 @@ final class GenereerWebpaginasTest extends TestCase
             $pdf .= "trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n" . $xref . "\n%%EOF\n";
             file_put_contents($pdfPad, $pdf);
 
+            if (!extension_loaded('imagick')) {
+                self::assertSame('Imagick is niet beschikbaar.', controleerImagickPdf($pdfPad));
+            } else {
+                self::assertContains(controleerImagickPdf($pdfPad), [
+                    'Imagick is beschikbaar en kan deze PDF lezen.',
+                    'Imagick is beschikbaar, maar kon deze PDF niet lezen. Controleer de PDF en de serverconfiguratie.',
+                ]);
+            }
+            $code = '$bron = file_get_contents(' . var_export(__DIR__ . '/../onderhoud/genereer_webpaginas.php', true) . ');'
+                . '$begin = strpos($bron, "function partijLabel(string \$bestand)");'
+                . '$einde = strpos($bron, "function leesPaginaConfiguratie(", $begin);'
+                . 'eval(substr($bron, $begin, $einde - $begin));'
+                . 'try { zetFlyerPdfOm(' . var_export($map, true) . '); } catch (RuntimeException $e) { echo $e->getMessage(); }';
+            $proces = proc_open([PHP_BINARY, '-d', 'disable_functions=proc_open', '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            self::assertIsResource($proces);
+            fclose($pipes[0]);
+            $uitvoer = stream_get_contents($pipes[1]);
+            $fouten = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            self::assertSame(0, proc_close($proces), (string) $fouten);
+            self::assertStringContainsString('procesuitvoering is uitgeschakeld.', $uitvoer);
+            self::assertStringContainsString(controleerImagickPdf($pdfPad), $uitvoer);
+            self::assertFileDoesNotExist($jpgPad);
             self::assertSame('MOZ flyer & test.jpg', zetFlyerPdfOm($map));
             self::assertSame($pdf, file_get_contents($pdfPad));
             $afbeelding = getimagesize($jpgPad);

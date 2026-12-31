@@ -25,6 +25,8 @@ van een `MOZ flyer`-PDF om naar JPG. De PDF blijft behouden en bestaande
 afbeeldingen worden niet overschreven. Hiervoor moet Ghostscript (`gs` op Linux,
 `gswin64c` op Windows) beschikbaar zijn voor PHP en moet procesuitvoering zijn
 toegestaan. Een fout bij het omzetten wordt op de generatorpagina getoond.
+Als procesuitvoering is uitgeschakeld, controleert de pagina ook of Imagick
+aanwezig is en de eerste pagina van de betreffende PDF kan lezen.
 
 ## Plaatsingen per halfjaar mailen
 

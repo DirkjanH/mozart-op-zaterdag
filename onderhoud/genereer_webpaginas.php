@@ -340,6 +340,27 @@ function vindFlyer(string $map): ?string
     return vindFlyerBestand($map, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif']);
 }
 
+function controleerImagickPdf(string $pdfPad): string
+{
+    if (!extension_loaded('imagick')) {
+        return 'Imagick is niet beschikbaar.';
+    }
+
+    try {
+        $afbeelding = new Imagick();
+        try {
+            $afbeelding->setResolution(36, 36);
+            $afbeelding->readImage($pdfPad . '[0]');
+        } finally {
+            $afbeelding->clear();
+        }
+        return 'Imagick is beschikbaar en kan deze PDF lezen.';
+    } catch (ImagickException $e) {
+        error_log('Flyercontrole: Imagick kon de PDF niet lezen: ' . $e->getMessage());
+        return 'Imagick is beschikbaar, maar kon deze PDF niet lezen. Controleer de PDF en de serverconfiguratie.';
+    }
+}
+
 function zetFlyerPdfOm(string $map): ?string
 {
     $flyer = vindFlyer($map);
@@ -351,7 +372,8 @@ function zetFlyerPdfOm(string $map): ?string
         return null;
     }
     if (!function_exists('proc_open')) {
-        throw new RuntimeException('PDF-flyer gevonden, maar conversie is niet beschikbaar: procesuitvoering is uitgeschakeld.');
+        throw new RuntimeException('PDF-flyer gevonden, maar conversie is niet beschikbaar: procesuitvoering is uitgeschakeld. '
+            . controleerImagickPdf($map . DIRECTORY_SEPARATOR . $pdf));
     }
 
     $tijdelijk = tempnam(sys_get_temp_dir(), 'mozart-flyer-');
