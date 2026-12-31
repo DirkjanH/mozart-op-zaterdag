@@ -13,6 +13,13 @@ als ja/misschien aanmeldt. Wisselen tussen ja en misschien behoudt het tijdstip.
 Bij het bewerken van een deelnemer staat ook wanneer diens beschikbaarheid
 voor het laatst is gewijzigd; oudere wijzigingen zijn onbekend.
 
+## Activiteitspagina's genereren
+
+Bij het genereren verschijnt een afbeelding met `MOZ flyer` in de bestandsnaam
+links naast de toelichting. Bij meerdere flyers wordt de eerste op bestandsnaam
+gebruikt; op kleine schermen staat de flyer op volle breedte boven de tekst.
+Pas na opnieuw genereren is een gewijzigde keuze zichtbaar.
+
 ## Plaatsingen per halfjaar mailen
 
 Op **Onderhoud > Deelnemers mailen** staan knoppen voor de eerste en tweede helft

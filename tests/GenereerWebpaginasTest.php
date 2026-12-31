@@ -6,6 +6,65 @@ require_once __DIR__ . '/../includes/bezetting.inc.php';
 
 final class GenereerWebpaginasTest extends TestCase
 {
+    public function testFlyerUitDatummapVerschijntNaastToelichting(): void
+    {
+        $bron = file_get_contents(__DIR__ . '/../onderhoud/genereer_webpaginas.php');
+        self::assertNotFalse($bron);
+        $begin = strpos($bron, 'function html(string $waarde)');
+        $einde = strpos($bron, 'function leesPaginaConfiguratie(', $begin);
+        eval(substr($bron, $begin, $einde - $begin));
+        $begin = strpos($bron, 'function nederlandseDatum(string $datum)');
+        $einde = strpos($bron, 'function isStrijkerPartij(', $begin);
+        eval(substr($bron, $begin, $einde - $begin));
+        $begin = strpos($bron, '$omschrijvingHtml = maakToelichtingHtml(');
+        $einde = strpos($bron, "\n", $begin);
+        $toelichtingCode = substr($bron, $begin, $einde - $begin);
+        $begin = strpos($bron, '$gegenereerd = ');
+        $einde = strpos($bron, 'if (file_put_contents($map', $begin);
+        $paginaCode = substr($bron, $begin, $einde - $begin);
+
+        $map = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mozart-flyer-' . bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($map));
+        $bestanden = ['MOZ flyer.pdf', 'moz flyer & 1.JPG', 'moz flyer z.png'];
+        try {
+            file_put_contents($map . DIRECTORY_SEPARATOR . $bestanden[0], '');
+            self::assertSame("        <div>\n<p>Toelichting</p>\n        </div>\n", maakToelichtingHtml($map, '<p>Toelichting</p>', 'Titel'));
+            self::assertSame('', maakToelichtingHtml($map, '', 'Titel'));
+
+            file_put_contents($map . DIRECTORY_SEPARATOR . $bestanden[1], '');
+            file_put_contents($map . DIRECTORY_SEPARATOR . $bestanden[2], '');
+            $html = maakToelichtingHtml($map, '<p>Toelichting</p>', 'Mozart & muziek');
+            self::assertStringContainsString('src="moz%20flyer%20%26%201.JPG"', $html);
+            self::assertStringContainsString('alt="Flyer voor Mozart &amp; muziek"', $html);
+            self::assertStringContainsString('class="activiteit-flyer"', $html);
+            self::assertLessThan(strpos($html, '<p>Toelichting</p>'), strpos($html, '<img'));
+            self::assertStringNotContainsString('moz%20flyer%20z.png', $html);
+            self::assertStringContainsString('<img', maakToelichtingHtml($map, '', 'Titel'));
+
+            $toelichting = '<p>Toelichting</p>';
+            $titel = 'Mozart & muziek';
+            $datum = '2027-03-06';
+            $versie = 1;
+            $gegenereerdOp = '01-01-2027 12:00';
+            $solistenHtml = '';
+            $partijenHtml = '';
+            $bezettingHtml = '';
+            eval($toelichtingCode);
+            eval($paginaCode);
+            self::assertStringContainsString($html, $gegenereerd);
+            self::assertLessThan(strpos($gegenereerd, '<h3>Partijen</h3>'), strpos($gegenereerd, '<img'));
+            self::assertStringContainsString('.activiteit-flyer { float: left; width: 350px; max-width: calc(100% - 40px); height: auto;', $gegenereerd);
+            self::assertStringContainsString('@media (max-width: 600px) { .activiteit-flyer { float: none; display: block; width: 100%; max-width: 100%; margin: 0 0 20px; } }', $gegenereerd);
+        } finally {
+            foreach ($bestanden as $bestand) {
+                if (is_file($map . DIRECTORY_SEPARATOR . $bestand)) {
+                    unlink($map . DIRECTORY_SEPARATOR . $bestand);
+                }
+            }
+            rmdir($map);
+        }
+    }
+
     public function testGegenereerdePaginaControleertDeBestaandeSessie(): void
     {
         $bron = file_get_contents(__DIR__ . '/../onderhoud/genereer_webpaginas.php');
