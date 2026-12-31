@@ -637,6 +637,7 @@ final class CurlMultiHandler
             if ($this->multiHandle !== null) {
                 \curl_multi_close($this->multiHandle);
                 $this->multiHandle = null;
+                $this->active = 0;
             }
             $this->proxyTunnelOwner = $signature;
 
@@ -895,7 +896,7 @@ final class CurlMultiHandler
         while (!$this->closed && !$this->closing && ($this->handles || !$queue->isEmpty())) {
             // If there are no transfers, then sleep for the next delay,
             // unless ready queue work could change what is pending.
-            if (!$this->active && $this->delays && $queue->isEmpty()) {
+            if ($this->hasOnlyDelayedTransfers() && $queue->isEmpty()) {
                 Clock::sleep($this->timeToNext());
             }
             $this->tick();
@@ -925,9 +926,9 @@ final class CurlMultiHandler
             && !$this->closing
             && $this->hasRequest($id, $waitToken)
         ) {
-            // If the transfer is delayed, then sleep until it is due, unless
-            // ready queue work could cancel or replace it first.
-            if (!$this->active && isset($this->delays[$id]) && $queue->isEmpty()) {
+            // If every transfer is delayed, then sleep until the next is due,
+            // unless ready queue work could cancel or replace the target first.
+            if ($this->hasOnlyDelayedTransfers() && $queue->isEmpty()) {
                 Clock::sleep($this->timeToNext());
             }
             $this->tickFor($id, $waitToken);
@@ -1160,12 +1161,30 @@ final class CurlMultiHandler
     private function executeMulti(): int
     {
         ++$this->multiExecDepth;
+        $reject = null;
 
         try {
             return \curl_multi_exec($this->getMultiHandle(), $this->active);
+        } catch (\Throwable $e) {
+            // PHP 8.6 aborts the transfers whose callbacks it skipped.
+            if (\PHP_VERSION_ID < 80600) {
+                $reject = $this->cancelInterruptedTransfers($e);
+            }
+
+            throw $e;
         } finally {
             --$this->multiExecDepth;
-            $this->finishDeferredWork();
+
+            try {
+                $this->finishDeferredWork();
+            } finally {
+                if ($reject !== null) {
+                    // Queued so that a wait the throwable interrupts rejects
+                    // its own promise with it first, and only after the cleanup
+                    // above, whose removals can run the queue.
+                    P\Utils::queue()->add($reject);
+                }
+            }
         }
     }
 
@@ -1319,6 +1338,46 @@ final class CurlMultiHandler
         }
 
         return $failure;
+    }
+
+    /**
+     * Cancels the transfers that were running when a throwable left
+     * curl_multi_exec(): PHP runs none of their callbacks while it is pending,
+     * and before 8.6 can tell libcurl that they handled the data
+     * (https://github.com/php/php-src/pull/22745).
+     *
+     * @return Closure(): void Rejects their promises, for the caller to queue
+     */
+    private function cancelInterruptedTransfers(\Throwable $previous): Closure
+    {
+        $entries = [];
+
+        foreach ($this->handles as $id => $entry) {
+            if (empty($entry['attached'])) {
+                continue;
+            }
+
+            unset($this->handles[$id]);
+            $this->deferredCancels[$id] = ['easy' => $entry['easy'], 'attached' => true];
+            $entries[] = $entry;
+        }
+
+        return static function () use ($entries, $previous): void {
+            $message = 'A throwable interrupted the cURL multi handler before it finished the transfer; PHP skips cURL callbacks while a throwable is pending.';
+
+            foreach ($entries as $entry) {
+                if (!P\State::isPending($entry['deferred'])) {
+                    continue;
+                }
+
+                $response = $entry['easy']->response;
+                $failure = $response !== null
+                    ? new ResponseException($message, $entry['easy']->request, $response, $previous)
+                    : new RequestException($message, $entry['easy']->request, 0, $previous);
+
+                $entry['deferred']->reject($failure);
+            }
+        };
     }
 
     private function disposeEasyHandle(
@@ -1585,6 +1644,14 @@ final class CurlMultiHandler
             --$this->messageProcessingDepth;
             $this->finishDeferredWork();
         }
+    }
+
+    /**
+     * The last cURL count can include pushes and miss newly attached transfers.
+     */
+    private function hasOnlyDelayedTransfers(): bool
+    {
+        return !$this->active && $this->delays !== [] && \count($this->delays) === \count($this->handles);
     }
 
     /**

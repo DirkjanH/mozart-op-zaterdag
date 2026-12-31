@@ -240,7 +240,7 @@ final class TestSuiteSorter
             return $priorityB <=> $priorityA;
         }
 
-        if ($priorityA > 0 || $priorityB > 0) {
+        if ($priorityA > 0) {
             return $this->cmpDuration($a, $b);
         }
 
@@ -265,12 +265,16 @@ final class TestSuiteSorter
      */
     private function cmpSize(Test $a, Test $b): int
     {
-        $sizeA = ($a instanceof TestCase || $a instanceof DataProviderTestSuite)
-            ? $a->size()->asString()
-            : 'unknown';
-        $sizeB = ($b instanceof TestCase || $b instanceof DataProviderTestSuite)
-            ? $b->size()->asString()
-            : 'unknown';
+        $sizeA = 'unknown';
+        $sizeB = 'unknown';
+
+        if ($a instanceof TestCase || $a instanceof DataProviderTestSuite) {
+            $sizeA = $a->size()->asString();
+        }
+
+        if ($b instanceof TestCase || $b instanceof DataProviderTestSuite) {
+            $sizeB = $b->size()->asString();
+        }
 
         return self::SIZE_SORT_WEIGHT[$sizeA] <=> self::SIZE_SORT_WEIGHT[$sizeB];
     }

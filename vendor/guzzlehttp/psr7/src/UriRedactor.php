@@ -28,6 +28,53 @@ final class UriRedactor
     }
 
     /**
+     * Redact the values of the given query string keys of a URI.
+     *
+     * Every key-value pair whose key exactly matches one of the given keys has
+     * its value replaced by "***", even when the value is empty. Query keys and
+     * given keys are both percent-decoded before they are compared, and a "+"
+     * is not read as a space. The pairs keep their order, a key without "=" is
+     * left as it is, and so is every other pair. A URI with no matching pair is
+     * returned unchanged.
+     *
+     * @param UriInterface $uri  URI whose query string values are redacted
+     * @param string[]     $keys Query string keys whose values are redacted
+     */
+    public static function redactQueryValues(
+        #[\SensitiveParameter]
+        UriInterface $uri,
+        array $keys
+    ): UriInterface {
+        $query = $uri->getQuery();
+
+        $decodedKeys = \array_map(static function ($key): string {
+            return \rawurldecode((string) $key);
+        }, $keys);
+
+        $redacted = \implode('&', \array_map(static function (string $pair) use ($decodedKeys): string {
+            $parts = \explode('=', $pair, 2);
+
+            return isset($parts[1]) && \in_array(\rawurldecode($parts[0]), $decodedKeys, true) ? $parts[0].'=***' : $pair;
+        }, \explode('&', $query)));
+
+        return $redacted === $query ? $uri : $uri->withQuery($redacted);
+    }
+
+    /**
+     * Redact the fragment of a URI.
+     *
+     * Returns the URI with the whole fragment replaced by "***" when one is
+     * present. A fragment has no structure that can be relied on, so it is
+     * redacted as a whole. A URI without a fragment is returned unchanged.
+     */
+    public static function redactFragment(
+        #[\SensitiveParameter]
+        UriInterface $uri
+    ): UriInterface {
+        return $uri->getFragment() === '' ? $uri : $uri->withFragment('***');
+    }
+
+    /**
      * Redacts the userinfo of a raw URI string wherever it appears in a
      * subject string.
      *
@@ -52,6 +99,42 @@ final class UriRedactor
         $needle = self::needle($uri);
 
         return $needle === null ? $subject : \str_replace($needle, '***@', $subject);
+    }
+
+    /**
+     * Redacts the userinfo of a stream filename wherever it appears in a
+     * subject string, including as PHP prints the filename in its own messages,
+     * where it is masked only up to the first "@".
+     *
+     * A filename carries userinfo when it starts with a scheme of two or more
+     * characters, "://", and a non-empty authority. Any other filename leaves
+     * the subject unchanged. This errs on the side of masking: a relative path
+     * that follows a scheme and "://" is read as an authority, a filename that
+     * does not parse is redacted from its scheme to its last "@", and the
+     * userinfo is replaced everywhere in the subject, not only in the authority.
+     * A URL nested in the filename of another wrapper, such as a "php://filter"
+     * resource, is not redacted.
+     *
+     * @param string $subject  Text that may embed the filename
+     * @param string $filename Filename whose userinfo is redacted in the text
+     */
+    public static function redactUserInfoInFilename(string $subject, string $filename): string
+    {
+        // PHP reads a one-letter scheme as a Windows drive letter.
+        if (\preg_match('%\A[A-Za-z0-9+.-]{2,}://[^/?#]%', $filename) === 0) {
+            return $subject;
+        }
+
+        $needle = self::needle($filename);
+
+        if ($needle === null) {
+            return $subject;
+        }
+
+        $at = (int) \strpos($needle, '@');
+
+        // PHP writes up to three dots over the userinfo before its first "@".
+        return \str_replace([$needle, \str_repeat('.', \min(3, $at)).\substr($needle, $at)], '***@', $subject);
     }
 
     /**

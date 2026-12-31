@@ -24,8 +24,10 @@ final class HeaderProcessor
      *
      * @throws \RuntimeException
      */
-    public static function parseHeaders(array $headers): array
-    {
+    public static function parseHeaders(
+        #[\SensitiveParameter]
+        array $headers
+    ): array {
         if ($headers === []) {
             throw new \RuntimeException('Expected a non-empty array of header data');
         }
@@ -60,7 +62,7 @@ final class HeaderProcessor
             throw new \RuntimeException('HTTP status code is invalid');
         }
 
-        $reason = $parts[2] ?? null;
+        $reason = isset($parts[2]) ? \rtrim($parts[2], " \t") : null;
 
         if ($reason !== null && !\preg_match('/^[\x09\x20-\x7E\x80-\xFF]*$/D', $reason)) {
             throw new \RuntimeException('HTTP reason phrase is invalid');
@@ -83,8 +85,8 @@ final class HeaderProcessor
                 continue;
             }
 
-            // A field name is a token; whitespace before the colon is tolerated.
-            if (\preg_match('/^([a-zA-Z0-9\'`#$%&*+.^_|~!-]+)[ \t]*:/', $header, $matches) !== 1) {
+            // A field name is a token directly followed by the colon.
+            if (\preg_match('/^([a-zA-Z0-9\'`#$%&*+.^_|~!-]+):/', $header, $matches) !== 1) {
                 throw new \RuntimeException('HTTP header line is invalid');
             }
 
@@ -109,8 +111,10 @@ final class HeaderProcessor
      * @param iterable $lines Header lines array of strings in the following
      *                        format: "Name: Value"
      */
-    public static function headersFromLines(iterable $lines): array
-    {
+    public static function headersFromLines(
+        #[\SensitiveParameter]
+        iterable $lines
+    ): array {
         $headers = [];
 
         foreach ($lines as $line) {
@@ -216,6 +220,7 @@ final class HeaderProcessor
     public static function validateResponseFraming(
         string $method,
         int $status,
+        #[\SensitiveParameter]
         array $headers
     ): ?string {
         if (!self::responseCanHaveBody($method, $status)) {
@@ -252,8 +257,10 @@ final class HeaderProcessor
      * @throws \RuntimeException when a coding is unsupported or follows chunked
      *                           on the same field line
      */
-    public static function parseTransferEncoding(array $headers): bool
-    {
+    public static function parseTransferEncoding(
+        #[\SensitiveParameter]
+        array $headers
+    ): bool {
         $chunked = false;
 
         foreach ($headers as $name => $values) {
@@ -343,8 +350,10 @@ final class HeaderProcessor
      *
      * @return list<string>
      */
-    private static function getLastHeaderBlock(array $headers): array
-    {
+    private static function getLastHeaderBlock(
+        #[\SensitiveParameter]
+        array $headers
+    ): array {
         $lastStatusLine = 0;
 
         foreach ($headers as $index => $line) {

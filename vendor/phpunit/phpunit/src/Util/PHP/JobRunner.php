@@ -28,6 +28,7 @@ use function is_file;
 use function is_resource;
 use function proc_close;
 use function proc_open;
+use function rewind;
 use function sprintf;
 use function str_contains;
 use function str_replace;
@@ -35,6 +36,7 @@ use function str_starts_with;
 use function stream_get_contents;
 use function sys_get_temp_dir;
 use function tempnam;
+use function tmpfile;
 use function trim;
 use function unlink;
 use function xdebug_is_debugger_active;
@@ -138,11 +140,28 @@ final readonly class JobRunner
         $pipeSpec = [
             0 => ['pipe', 'r'],
             1 => ['pipe', 'w'],
-            2 => ['pipe', 'w'],
         ];
+
+        $outputFile = null;
+        $errorFile  = null;
+
+        // Only one pipe can be served at a time: the child process blocks once
+        // the buffer of a pipe that is not being read from is full. It never
+        // blocks on a file.
+        //
+        // When a job has no input then its code is written to stdin, and PHP
+        // reads all of it before it executes it. The input of a job, however,
+        // is written to stdin while the job may already write to stdout.
+        if ($temporaryFile !== null) {
+            $outputFile  = $this->temporaryFile();
+            $pipeSpec[1] = $outputFile;
+        }
 
         if ($job->redirectErrors()) {
             $pipeSpec[2] = ['redirect', 1];
+        } else {
+            $errorFile   = $this->temporaryFile();
+            $pipeSpec[2] = $errorFile;
         }
 
         $process = proc_open(
@@ -163,7 +182,9 @@ final readonly class JobRunner
 
         Facade::emitter()->childProcessStarted();
 
-        fwrite($pipes[0], $job->code());
+        // Writing fails when the child process ends before it has read
+        // everything that is written to its stdin. This is not an error.
+        @fwrite($pipes[0], $job->code());
         fclose($pipes[0]);
 
         $stdout = '';
@@ -175,22 +196,59 @@ final readonly class JobRunner
             fclose($pipes[1]);
         }
 
-        if (isset($pipes[2])) {
-            $stderr = stream_get_contents($pipes[2]);
+        proc_close($process);
 
-            fclose($pipes[2]);
+        if ($outputFile !== null) {
+            $stdout = $this->contentsOf($outputFile);
         }
 
-        proc_close($process);
+        if ($errorFile !== null) {
+            $stderr = $this->contentsOf($errorFile);
+        }
 
         if ($temporaryFile !== null) {
             unlink($temporaryFile);
         }
 
         assert($stdout !== false);
-        assert($stderr !== false);
 
         return new Result($stdout, $stderr);
+    }
+
+    /**
+     * @throws PhpProcessException
+     *
+     * @return resource
+     */
+    private function temporaryFile(): mixed
+    {
+        $file = tmpfile();
+
+        if ($file === false) {
+            // @codeCoverageIgnoreStart
+            throw new PhpProcessException(
+                'Unable to create temporary file for output',
+            );
+            // @codeCoverageIgnoreEnd
+        }
+
+        return $file;
+    }
+
+    /**
+     * @param resource $file
+     */
+    private function contentsOf(mixed $file): string
+    {
+        rewind($file);
+
+        $contents = stream_get_contents($file);
+
+        fclose($file);
+
+        assert($contents !== false);
+
+        return $contents;
     }
 
     /**

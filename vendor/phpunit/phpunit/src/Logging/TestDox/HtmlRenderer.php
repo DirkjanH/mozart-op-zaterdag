@@ -111,7 +111,7 @@ EOT;
                 $buffer .= sprintf(
                     "            <li class=\"%s\">%s</li>\n",
                     $outcome,
-                    htmlspecialchars($prettifiedMethodName, ENT_QUOTES | ENT_SUBSTITUTE),
+                    htmlspecialchars((string) $prettifiedMethodName, ENT_QUOTES | ENT_SUBSTITUTE),
                 );
             }
 
@@ -122,7 +122,7 @@ EOT;
     }
 
     /**
-     * @return array<string, 'defect'|'success'>
+     * @return array<array-key, 'defect'|'success'>
      */
     private function reduce(TestResultCollection $tests): array
     {
@@ -131,17 +131,15 @@ EOT;
         foreach ($tests as $test) {
             $prettifiedMethodName = $test->test()->testDox()->prettifiedMethodName();
 
+            if (!$test->status()->isSuccess()) {
+                $result[$prettifiedMethodName] = 'defect';
+
+                continue;
+            }
+
             if (!isset($result[$prettifiedMethodName])) {
-                $result[$prettifiedMethodName] = $test->status()->isSuccess() ? 'success' : 'defect';
-
-                continue;
+                $result[$prettifiedMethodName] = 'success';
             }
-
-            if ($test->status()->isSuccess()) {
-                continue;
-            }
-
-            $result[$prettifiedMethodName] = 'defect';
         }
 
         return $result;

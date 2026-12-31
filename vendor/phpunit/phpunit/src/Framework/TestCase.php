@@ -10,6 +10,8 @@
 namespace PHPUnit\Framework;
 
 use const PHP_EOL;
+use function array_diff;
+use function array_key_exists;
 use function array_keys;
 use function array_merge;
 use function array_reverse;
@@ -46,6 +48,7 @@ use function preg_replace;
 use function putenv;
 use function restore_error_handler;
 use function restore_exception_handler;
+use function serialize;
 use function set_error_handler;
 use function set_exception_handler;
 use function sprintf;
@@ -54,9 +57,8 @@ use function str_starts_with;
 use function stream_get_contents;
 use function stream_get_meta_data;
 use function tmpfile;
-use function trim;
 use AssertionError;
-use DeepCopy\DeepCopy;
+use Composer\InstalledVersions;
 use PHPUnit\Event;
 use PHPUnit\Event\NoPreviousThrowableException;
 use PHPUnit\Framework\Constraint\Exception as ExceptionConstraint;
@@ -90,7 +92,10 @@ use PHPUnit\Runner\HookMethodCollection;
 use PHPUnit\Runner\ShutdownHandler;
 use PHPUnit\TestRunner\TestResult\PassedTests;
 use PHPUnit\TextUI\Configuration\Registry as ConfigurationRegistry;
+use PHPUnit\Util\DeepCloner;
 use PHPUnit\Util\Exporter;
+use PHPUnit\Util\GlobalStateChanges;
+use PHPUnit\Util\ObjectIsNotCloneableException;
 use PHPUnit\Util\Sanitizer;
 use PHPUnit\Util\Test as TestUtil;
 use ReflectionClass;
@@ -100,8 +105,6 @@ use ReflectionObject;
 use SebastianBergmann\CodeCoverage\UnintentionallyCoveredCodeException;
 use SebastianBergmann\Comparator\Comparator;
 use SebastianBergmann\Comparator\Factory as ComparatorFactory;
-use SebastianBergmann\Diff\Differ;
-use SebastianBergmann\Diff\Output\UnifiedDiffOutputBuilder;
 use SebastianBergmann\GlobalState\ExcludeList as GlobalStateExcludeList;
 use SebastianBergmann\GlobalState\Restorer;
 use SebastianBergmann\GlobalState\Snapshot;
@@ -1144,6 +1147,13 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
 
     final protected function expectNotToPerformAssertions(): void
     {
+        if ($this->doesNotPerformAssertions) {
+            Event\Facade::emitter()->testTriggeredPhpunitNotice(
+                $this->valueObjectForEvents(),
+                'expectNotToPerformAssertions() is redundant because the test is already expected not to perform assertions',
+            );
+        }
+
         $this->doesNotPerformAssertions = true;
     }
 
@@ -1561,15 +1571,12 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
 
             $returnValue = $passedTests->returnValue($dependencyTarget);
 
-            if ($dependency->deepClone()) {
-                $deepCopy = new DeepCopy;
-                $deepCopy->skipUncloneable(false);
+            try {
+                $this->dependencyInput[$dependencyTarget] = $this->cloneDependencyInputIfRequested($dependency, $returnValue);
+            } catch (Throwable $t) {
+                $this->markErrorForDependencyInputThatCannotBeCloned($dependency, $t);
 
-                $this->dependencyInput[$dependencyTarget] = $deepCopy->copy($returnValue);
-            } elseif ($dependency->shallowClone()) {
-                $this->dependencyInput[$dependencyTarget] = clone $returnValue;
-            } else {
-                $this->dependencyInput[$dependencyTarget] = $returnValue;
+                return false;
             }
         }
 
@@ -1598,11 +1605,63 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
         $message = 'This test has an invalid dependency';
 
         if ($dependency !== null) {
+            if ($dependency->targetIsClass()) {
+                $target = $dependency->getTargetClassName();
+            } else {
+                $target = $dependency->getTarget();
+            }
+
             $message = sprintf(
                 'This test depends on "%s" which does not exist',
-                $dependency->targetIsClass() ? $dependency->getTargetClassName() : $dependency->getTarget(),
+                $target,
             );
         }
+
+        $exception = new InvalidDependencyException($message);
+
+        Event\Facade::emitter()->testErrored(
+            $this->valueObjectForEvents(),
+            Event\Code\ThrowableBuilder::from($exception),
+        );
+
+        $this->status = TestStatus::error($message);
+    }
+
+    /**
+     * @throws ObjectIsNotCloneableException
+     */
+    private function cloneDependencyInputIfRequested(ExecutionOrderDependency $dependency, mixed $returnValue): mixed
+    {
+        if ($dependency->deepClone()) {
+            return DeepCloner::clone($returnValue);
+        }
+
+        if (!$dependency->shallowClone()) {
+            return $returnValue;
+        }
+
+        if (!is_object($returnValue)) {
+            return $returnValue;
+        }
+
+        if (!(new ReflectionObject($returnValue))->isCloneable()) {
+            throw new ObjectIsNotCloneableException($returnValue::class);
+        }
+
+        return clone $returnValue;
+    }
+
+    /**
+     * @throws Exception
+     * @throws NoPreviousThrowableException
+     */
+    private function markErrorForDependencyInputThatCannotBeCloned(ExecutionOrderDependency $dependency, Throwable $reason): void
+    {
+        $message = sprintf(
+            'This test depends on "%s" but the value returned by that test could not be cloned: %s',
+            $dependency->getTarget(),
+            $reason->getMessage(),
+        );
 
         $exception = new InvalidDependencyException($message);
 
@@ -1855,6 +1914,9 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
     {
         $excludeList = new GlobalStateExcludeList;
 
+        $excludeList->addClassNamePrefix('Composer\Autoload');
+        $excludeList->addClassNamePrefix('ComposerAutoloaderInit');
+
         foreach ($this->backupGlobalsExcludeList as $globalVariable) {
             $excludeList->addGlobalVariable($globalVariable);
         }
@@ -1921,44 +1983,147 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
                 "--- Global variables before the test\n+++ Global variables after the test\n",
             );
 
+            $superGlobalVariablesBefore = $before->superGlobalVariables();
+            $superGlobalVariablesAfter  = $after->superGlobalVariables();
+
+            $this->compareEnvironment($superGlobalVariablesBefore, $superGlobalVariablesAfter);
+
+            unset(
+                $superGlobalVariablesBefore['_ENV'],
+                $superGlobalVariablesBefore['_SERVER'],
+                $superGlobalVariablesAfter['_ENV'],
+                $superGlobalVariablesAfter['_SERVER'],
+            );
+
             $this->compareGlobalStateSnapshotPart(
-                $before->superGlobalVariables(),
-                $after->superGlobalVariables(),
+                $superGlobalVariablesBefore,
+                $superGlobalVariablesAfter,
                 "--- Super-global variables before the test\n+++ Super-global variables after the test\n",
             );
         }
 
         if ($this->backupStaticProperties) {
+            $staticPropertiesBefore = $before->staticProperties();
+            $staticPropertiesAfter  = $this->staticPropertiesWithoutUnmodifiedNewClasses($before, $after);
+
+            // This class uses static properties to cache the data that it has read
+            unset(
+                $staticPropertiesBefore[InstalledVersions::class],
+                $staticPropertiesAfter[InstalledVersions::class],
+            );
+
             $this->compareGlobalStateSnapshotPart(
-                $before->staticProperties(),
-                $after->staticProperties(),
+                $staticPropertiesBefore,
+                $staticPropertiesAfter,
                 "--- Static properties before the test\n+++ Static properties after the test\n",
             );
         }
     }
 
     /**
-     * @param array<mixed> $before
-     * @param array<mixed> $after
+     * $_ENV and $_SERVER contain the environment variables, and these can be
+     * secrets. This is why only the names of the elements that were changed are
+     * reported, but not their values.
+     *
+     * @param array<string, array<string, mixed>> $before
+     * @param array<string, array<string, mixed>> $after
      */
-    private function compareGlobalStateSnapshotPart(array $before, array $after, string $header): void
+    private function compareEnvironment(array $before, array $after): void
     {
-        if ($before === $after) {
+        $changes = [];
+
+        foreach (['_ENV', '_SERVER'] as $variable) {
+            if (!isset($before[$variable], $after[$variable]) ||
+                $this->isSameGlobalState($before[$variable], $after[$variable])) {
+                continue;
+            }
+
+            foreach (GlobalStateChanges::asListOfNames('$' . $variable, $before[$variable], $after[$variable]) as $change) {
+                $changes[] = '* ' . $change;
+            }
+        }
+
+        if ($changes === []) {
             return;
         }
 
-        $differ = new Differ(new UnifiedDiffOutputBuilder($header));
+        Event\Facade::emitter()->testConsideredRisky(
+            $this->valueObjectForEvents(),
+            "This test modified global state but was not expected to do so\n" .
+            "Values are not shown because they can be secrets\n" .
+            implode("\n", $changes),
+        );
+    }
+
+    /**
+     * @param array<mixed>     $before
+     * @param array<mixed>     $after
+     * @param non-empty-string $header
+     */
+    private function compareGlobalStateSnapshotPart(array $before, array $after, string $header): void
+    {
+        if ($this->isSameGlobalState($before, $after)) {
+            return;
+        }
 
         Event\Facade::emitter()->testConsideredRisky(
             $this->valueObjectForEvents(),
-            'This test modified global state but was not expected to do so' . PHP_EOL .
-            trim(
-                $differ->diff(
-                    Exporter::export($before),
-                    Exporter::export($after),
-                ),
-            ),
+            "This test modified global state but was not expected to do so\n" .
+            GlobalStateChanges::asDiff($before, $after, $header),
         );
+    }
+
+    /**
+     * A class that was loaded while the test was running is only part of the
+     * second snapshot. Its static properties are only considered to be modified
+     * when they do not have their default value. Inherited static properties are
+     * compared for the class that declares them.
+     *
+     * @return array<class-string, array<non-empty-string, mixed>>
+     */
+    private function staticPropertiesWithoutUnmodifiedNewClasses(Snapshot $before, Snapshot $after): array
+    {
+        $staticProperties = $after->staticProperties();
+
+        foreach (array_diff(array_keys($staticProperties), $before->classes()) as $className) {
+            $class    = new ReflectionClass($className);
+            $defaults = $class->getDefaultProperties();
+
+            foreach ($staticProperties[$className] as $name => $value) {
+                $isInherited     = $class->getProperty($name)->getDeclaringClass()->getName() !== $className;
+                $hasDefaultValue = array_key_exists($name, $defaults) && $value === $defaults[$name];
+
+                if ($isInherited || $hasDefaultValue) {
+                    unset($staticProperties[$className][$name]);
+                }
+            }
+
+            if ($staticProperties[$className] === []) {
+                unset($staticProperties[$className]);
+            }
+        }
+
+        return $staticProperties;
+    }
+
+    /**
+     * A snapshot holds copies of objects, and two copies of an object are never
+     * identical. This is why the serialized representations are compared.
+     *
+     * @param array<mixed> $before
+     * @param array<mixed> $after
+     */
+    private function isSameGlobalState(array $before, array $after): bool
+    {
+        if ($before === $after) {
+            return true;
+        }
+
+        try {
+            return serialize($before) === serialize($after);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private function handleEnvironmentVariables(): void
