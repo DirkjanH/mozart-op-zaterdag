@@ -50,6 +50,15 @@ final class GenereerWebpaginasTest extends TestCase
             eval('?>' . $statusCode);
             $status = ob_get_clean();
             self::assertStringContainsString('Geen flyer gevonden', $status);
+            $flyerPdf = $bestanden[0];
+            $pdfHash = hash_file('sha256', $map . DIRECTORY_SEPARATOR . $flyerPdf);
+            $csrfToken = 'testtoken';
+            ob_start();
+            eval('?>' . $statusCode);
+            $status = ob_get_clean();
+            self::assertStringContainsString('PDF-flyer gevonden: MOZ flyer.pdf', $status);
+            self::assertStringContainsString('data-pdf-url="../2027-03-06/MOZ%20flyer.pdf"', $status);
+            $flyerPdf = null;
             $flyerFout = 'PDF-flyer kon niet worden omgezet.';
             ob_start();
             eval('?>' . $statusCode);
@@ -117,7 +126,6 @@ final class GenereerWebpaginasTest extends TestCase
             $pdfHash = hash_file('sha256', $pdfPad);
             $afbeelding = imagecreatetruecolor(2, 3);
             imagejpeg($afbeelding, $uploadPad);
-            imagedestroy($afbeelding);
 
             file_put_contents($pngPad, 'bestaande afbeelding');
             self::assertSame('MOZ flyer alternatief.png', slaFlyerJpgOp($map, 'MOZ flyer & test.PDF', $pdfHash, $uploadPad));
