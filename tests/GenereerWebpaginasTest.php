@@ -8,7 +8,7 @@ final class GenereerWebpaginasTest extends TestCase
 {
     private function laadFlyerFuncties(): void
     {
-        if (function_exists('zetFlyerPdfOm')) {
+        if (function_exists('slaFlyerJpgOp')) {
             return;
         }
         $bron = file_get_contents(__DIR__ . '/../onderhoud/genereer_webpaginas.php');
@@ -29,7 +29,7 @@ final class GenereerWebpaginasTest extends TestCase
         $begin = strpos($bron, '$gegenereerd = ');
         $einde = strpos($bron, 'if (file_put_contents($map', $begin);
         $paginaCode = substr($bron, $begin, $einde - $begin);
-        $begin = strpos($bron, '<p class="flyer-status">');
+        $begin = strpos($bron, '<p class="flyer-status"');
         $einde = strpos($bron, '</p>', $begin) + strlen('</p>');
         $statusCode = substr($bron, $begin, $einde - $begin);
 
@@ -37,6 +37,11 @@ final class GenereerWebpaginasTest extends TestCase
         self::assertTrue(mkdir($map));
         $bestanden = ['MOZ flyer.pdf', 'moz flyer & 1.JPG', 'moz flyer z.png'];
         $flyerFout = '';
+        $flyerPdf = null;
+        $pdfHash = '';
+        $csrfToken = '';
+        $gekozenActiviteit = ['datum' => '2027-03-06'];
+        $activiteitId = 1;
         try {
             self::assertNull(vindFlyer($map . DIRECTORY_SEPARATOR . 'ontbreekt'));
             file_put_contents($map . DIRECTORY_SEPARATOR . $bestanden[0], '');
@@ -92,98 +97,61 @@ final class GenereerWebpaginasTest extends TestCase
         }
     }
 
-    public function testPdfFlyerWordtNaarJpgOmgezetZonderBestaandeAfbeeldingenTeOverschrijven(): void
+    public function testOpslaanVanFlyerControleertBronEnBehoudtBestaandeAfbeeldingen(): void
     {
-        if (!function_exists('proc_open')) {
-            self::markTestSkipped('Procesuitvoering is niet beschikbaar.');
-        }
-        $nul = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
-        $ghostscript = PHP_OS_FAMILY === 'Windows' ? 'gswin64c' : 'gs';
-        $proces = @proc_open([$ghostscript, '--version'], [0 => ['file', $nul, 'r'], 1 => ['file', $nul, 'w'], 2 => ['file', $nul, 'w']], $pipes);
-        if (!is_resource($proces) || proc_close($proces) !== 0) {
-            self::markTestSkipped('Ghostscript is niet beschikbaar.');
+        if (!function_exists('imagejpeg')) {
+            self::markTestSkipped('De GD-extensie is nodig voor de testafbeelding.');
         }
         $this->laadFlyerFuncties();
-
         $map = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mozart-pdf-flyer-' . bin2hex(random_bytes(8));
         self::assertTrue(mkdir($map));
         $pdfPad = $map . DIRECTORY_SEPARATOR . 'MOZ flyer & test.PDF';
         $jpgPad = $map . DIRECTORY_SEPARATOR . 'MOZ flyer & test.jpg';
         $pngPad = $map . DIRECTORY_SEPARATOR . 'MOZ flyer alternatief.png';
         $partijPad = $map . DIRECTORY_SEPARATOR . 'KV 425 viool.pdf';
+        $uploadPad = $map . DIRECTORY_SEPARATOR . 'upload.tmp';
         try {
-            file_put_contents($pdfPad, 'geen geldige PDF');
+            file_put_contents($pdfPad, 'bronbestand');
             file_put_contents($partijPad, 'partij');
             self::assertSame(['KV 425 viool.pdf'], array_column(leesPartijen($map), 'bestand'));
+            $pdfHash = hash_file('sha256', $pdfPad);
+            $afbeelding = imagecreatetruecolor(2, 3);
+            imagejpeg($afbeelding, $uploadPad);
+            imagedestroy($afbeelding);
+
             file_put_contents($pngPad, 'bestaande afbeelding');
-            self::assertSame('MOZ flyer alternatief.png', zetFlyerPdfOm($map));
+            self::assertSame('MOZ flyer alternatief.png', slaFlyerJpgOp($map, 'MOZ flyer & test.PDF', $pdfHash, $uploadPad));
             self::assertFileDoesNotExist($jpgPad);
             self::assertSame('bestaande afbeelding', file_get_contents($pngPad));
             unlink($pngPad);
+
+            foreach ([['andere.pdf', $pdfHash], ['MOZ flyer & test.PDF', 'onjuiste-hash']] as [$naam, $hash]) {
+                try {
+                    slaFlyerJpgOp($map, $naam, $hash, $uploadPad);
+                    self::fail('Een gewijzigde PDF moet worden geweigerd.');
+                } catch (RuntimeException $e) {
+                    self::assertStringContainsString('PDF-flyer is gewijzigd', $e->getMessage());
+                }
+            }
+
+            $jpg = file_get_contents($uploadPad);
+            file_put_contents($uploadPad, 'geen JPG');
             try {
-                zetFlyerPdfOm($map);
-                self::fail('Een ongeldige PDF moet een fout opleveren.');
+                slaFlyerJpgOp($map, 'MOZ flyer & test.PDF', $pdfHash, $uploadPad);
+                self::fail('Een ongeldige afbeelding moet worden geweigerd.');
             } catch (RuntimeException $e) {
-                self::assertStringContainsString('PDF-flyer kon niet worden omgezet', $e->getMessage());
+                self::assertStringContainsString('geen geldige JPG', $e->getMessage());
             }
             self::assertFileDoesNotExist($jpgPad);
-
-            $objecten = [
-                '<< /Type /Catalog /Pages 2 0 R >>',
-                '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>',
-                '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 144 216] /Resources << >> /Contents 4 0 R >>',
-                "<< /Length 0 >>\nstream\n\nendstream",
-                '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Contents 6 0 R >>',
-                "<< /Length 0 >>\nstream\n\nendstream",
-            ];
-            $pdf = "%PDF-1.4\n";
-            $offsets = [0];
-            foreach ($objecten as $index => $object) {
-                $offsets[] = strlen($pdf);
-                $pdf .= ($index + 1) . " 0 obj\n" . $object . "\nendobj\n";
-            }
-            $xref = strlen($pdf);
-            $pdf .= "xref\n0 7\n0000000000 65535 f \n";
-            foreach (array_slice($offsets, 1) as $offset) {
-                $pdf .= sprintf("%010d 00000 n \n", $offset);
-            }
-            $pdf .= "trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n" . $xref . "\n%%EOF\n";
-            file_put_contents($pdfPad, $pdf);
-
-            if (!extension_loaded('imagick')) {
-                self::assertSame('Imagick is niet beschikbaar.', controleerImagickPdf($pdfPad));
-            } else {
-                self::assertContains(controleerImagickPdf($pdfPad), [
-                    'Imagick is beschikbaar en kan deze PDF lezen.',
-                    'Imagick is beschikbaar, maar kon deze PDF niet lezen. Controleer de PDF en de serverconfiguratie.',
-                ]);
-            }
-            $code = '$bron = file_get_contents(' . var_export(__DIR__ . '/../onderhoud/genereer_webpaginas.php', true) . ');'
-                . '$begin = strpos($bron, "function partijLabel(string \$bestand)");'
-                . '$einde = strpos($bron, "function leesPaginaConfiguratie(", $begin);'
-                . 'eval(substr($bron, $begin, $einde - $begin));'
-                . 'try { zetFlyerPdfOm(' . var_export($map, true) . '); } catch (RuntimeException $e) { echo $e->getMessage(); }';
-            $proces = proc_open([PHP_BINARY, '-d', 'disable_functions=proc_open', '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-            self::assertIsResource($proces);
-            fclose($pipes[0]);
-            $uitvoer = stream_get_contents($pipes[1]);
-            $fouten = stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            self::assertSame(0, proc_close($proces), (string) $fouten);
-            self::assertStringContainsString('procesuitvoering is uitgeschakeld.', $uitvoer);
-            self::assertStringContainsString(controleerImagickPdf($pdfPad), $uitvoer);
-            self::assertFileDoesNotExist($jpgPad);
-            self::assertSame('MOZ flyer & test.jpg', zetFlyerPdfOm($map));
-            self::assertSame($pdf, file_get_contents($pdfPad));
-            $afbeelding = getimagesize($jpgPad);
-            self::assertIsArray($afbeelding);
-            self::assertSame([288, 432, IMAGETYPE_JPEG], array_slice($afbeelding, 0, 3));
+            file_put_contents($uploadPad, $jpg);
+            self::assertSame('MOZ flyer & test.jpg', slaFlyerJpgOp($map, 'MOZ flyer & test.PDF', $pdfHash, $uploadPad));
+            self::assertSame('bronbestand', file_get_contents($pdfPad));
+            self::assertSame($jpg, file_get_contents($jpgPad));
             file_put_contents($jpgPad, 'bestaande afbeelding');
-            self::assertSame('MOZ flyer & test.jpg', zetFlyerPdfOm($map));
+            self::assertSame('MOZ flyer & test.jpg', slaFlyerJpgOp($map, 'MOZ flyer & test.PDF', $pdfHash, $uploadPad));
             self::assertSame('bestaande afbeelding', file_get_contents($jpgPad));
         } finally {
-            foreach ([$pdfPad, $jpgPad, $pngPad, $partijPad] as $bestand) {
+            foreach ([$pdfPad, $jpgPad, $pngPad, $partijPad, $uploadPad] as $bestand) {
                 if (is_file($bestand)) {
                     unlink($bestand);
                 }

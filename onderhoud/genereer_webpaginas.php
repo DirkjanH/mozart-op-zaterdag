@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/inloggen.php';
 require_once __DIR__ . '/../connections/MozartopZaterdag.php';
 require_once __DIR__ . '/../includes/bezetting.inc.php';
+require_once __DIR__ . '/../includes/csrf.php';
 
 $melding = '';
 $voorbeeldPartijen = [];
@@ -340,109 +341,58 @@ function vindFlyer(string $map): ?string
     return vindFlyerBestand($map, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif']);
 }
 
-function controleerImagickPdf(string $pdfPad): string
+function slaFlyerJpgOp(string $map, string $pdfNaam, string $pdfHash, string $uploadPad): string
 {
-    if (!extension_loaded('imagick')) {
-        return 'Imagick is niet beschikbaar.';
-    }
-
-    try {
-        $afbeelding = new Imagick();
-        try {
-            $afbeelding->setResolution(36, 36);
-            $afbeelding->readImage($pdfPad . '[0]');
-        } finally {
-            $afbeelding->clear();
-        }
-        return 'Imagick is beschikbaar en kan deze PDF lezen.';
-    } catch (ImagickException $e) {
-        error_log('Flyercontrole: Imagick kon de PDF niet lezen: ' . $e->getMessage());
-        return 'Imagick is beschikbaar, maar kon deze PDF niet lezen. Controleer de PDF en de serverconfiguratie.';
-    }
-}
-
-function zetFlyerPdfOm(string $map): ?string
-{
-    $flyer = vindFlyer($map);
-    if ($flyer !== null) {
-        return $flyer;
-    }
     $pdf = vindFlyerBestand($map, ['pdf']);
-    if ($pdf === null) {
-        return null;
+    if ($pdf === null || $pdf !== $pdfNaam) {
+        throw new RuntimeException('De PDF-flyer is gewijzigd. Vernieuw de pagina.');
     }
-    if (!function_exists('proc_open')) {
-        throw new RuntimeException('PDF-flyer gevonden, maar conversie is niet beschikbaar: procesuitvoering is uitgeschakeld. '
-            . controleerImagickPdf($map . DIRECTORY_SEPARATOR . $pdf));
+    $huidigeHash = hash_file('sha256', $map . DIRECTORY_SEPARATOR . $pdf);
+    if ($huidigeHash === false || !hash_equals($huidigeHash, $pdfHash)) {
+        throw new RuntimeException('De PDF-flyer is gewijzigd of kon niet worden gelezen. Vernieuw de pagina.');
     }
-
-    $tijdelijk = tempnam(sys_get_temp_dir(), 'mozart-flyer-');
-    $foutbestand = tempnam(sys_get_temp_dir(), 'mozart-gs-');
-    if ($tijdelijk === false || $foutbestand === false) {
-        if ($tijdelijk !== false) unlink($tijdelijk);
-        if ($foutbestand !== false) unlink($foutbestand);
-        throw new RuntimeException('PDF-flyer kon niet worden omgezet: tijdelijke bestanden konden niet worden aangemaakt.');
+    $bestaandeFlyer = vindFlyer($map);
+    if ($bestaandeFlyer !== null) {
+        return $bestaandeFlyer;
+    }
+    $grootte = filesize($uploadPad);
+    $afbeelding = @getimagesize($uploadPad);
+    if ($grootte === false || $grootte < 1 || $grootte > 10000000 || $afbeelding === false
+        || $afbeelding[2] !== IMAGETYPE_JPEG || $afbeelding[0] > 4096 || $afbeelding[1] > 4096) {
+        throw new RuntimeException('De omgezette flyer is geen geldige JPG of is te groot.');
+    }
+    $naam = pathinfo($pdf, PATHINFO_FILENAME) . '.jpg';
+    $doelpad = $map . DIRECTORY_SEPARATOR . $naam;
+    $bron = @fopen($uploadPad, 'rb');
+    if ($bron === false) {
+        throw new RuntimeException('De omgezette flyer kon niet worden gelezen.');
     }
     try {
-        $ghostscript = PHP_OS_FAMILY === 'Windows' ? 'gswin64c' : 'gs';
-        $nul = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
-        $proces = @proc_open(
-            [$ghostscript, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dFirstPage=1', '-dLastPage=1',
-                '-sDEVICE=jpeg', '-r144', '-dJPEGQ=90', '-sOutputFile=' . $tijdelijk, $map . DIRECTORY_SEPARATOR . $pdf],
-            [0 => ['file', $nul, 'r'], 1 => ['file', $nul, 'w'], 2 => ['file', $foutbestand, 'w']],
-            $pipes
-        );
-        if (!is_resource($proces)) {
-            throw new RuntimeException('PDF-flyer kon niet worden omgezet: Ghostscript kon niet worden gestart.');
+        $doel = @fopen($doelpad, 'xb');
+        if ($doel === false) {
+            $bestaandeFlyer = vindFlyer($map);
+            if ($bestaandeFlyer !== null) {
+                return $bestaandeFlyer;
+            }
+            throw new RuntimeException('De JPG-flyer kon niet worden aangemaakt.');
         }
-        $status = proc_close($proces);
-        if ($status !== 0) {
-            error_log('Flyerconversie: Ghostscript fout ' . $status . ': ' . file_get_contents($foutbestand));
-            throw new RuntimeException('PDF-flyer kon niet worden omgezet. Controleer of Ghostscript op de server beschikbaar is en de PDF geldig is.');
-        }
-        $afbeelding = @getimagesize($tijdelijk);
-        if ($afbeelding === false || $afbeelding[2] !== IMAGETYPE_JPEG) {
-            throw new RuntimeException('PDF-flyer kon niet worden omgezet: Ghostscript leverde geen geldige JPG op.');
-        }
-
-        $naam = pathinfo($pdf, PATHINFO_FILENAME) . '.jpg';
-        $doelpad = $map . DIRECTORY_SEPARATOR . $naam;
-        $bron = @fopen($tijdelijk, 'rb');
-        if ($bron === false) {
-            throw new RuntimeException('PDF-flyer kon niet worden omgezet: de tijdelijke JPG kon niet worden gelezen.');
-        }
+        $geschreven = false;
         try {
-            $doel = @fopen($doelpad, 'xb');
-            if ($doel === false) {
-                if (is_file($doelpad)) {
-                    return $naam;
-                }
-                throw new RuntimeException('PDF-flyer kon niet worden omgezet: de JPG kon niet worden aangemaakt.');
-            }
-            $geschreven = false;
-            try {
-                $bytes = stream_copy_to_stream($bron, $doel);
-                $geschreven = $bytes !== false && $bytes === filesize($tijdelijk) && fflush($doel);
-            } finally {
-                fclose($doel);
-                if (!$geschreven && !unlink($doelpad)) {
-                    error_log('Flyerconversie: onvolledige JPG kon niet worden verwijderd: ' . $doelpad);
-                }
-            }
-            if (!$geschreven) {
-                throw new RuntimeException('PDF-flyer kon niet worden omgezet: de JPG kon niet volledig worden geschreven.');
-            }
+            $bytes = stream_copy_to_stream($bron, $doel);
+            $geschreven = $bytes !== false && $bytes === $grootte && fflush($doel);
         } finally {
-            fclose($bron);
-        }
-        return $naam;
-    } finally {
-        foreach ([$tijdelijk, $foutbestand] as $bestand) {
-            if (!unlink($bestand)) {
-                error_log('Flyerconversie: tijdelijk bestand kon niet worden verwijderd: ' . $bestand);
+            fclose($doel);
+            if (!$geschreven && !unlink($doelpad)) {
+                error_log('Flyerconversie: onvolledige JPG kon niet worden verwijderd: ' . $doelpad);
             }
         }
+        if (!$geschreven) {
+            throw new RuntimeException('De JPG-flyer kon niet volledig worden opgeslagen.');
+        }
+    } finally {
+        fclose($bron);
     }
+    return $naam;
 }
 
 function maakToelichtingHtml(string $map, string $toelichting, string $titel): string
@@ -489,13 +439,49 @@ foreach ($activiteiten as $activiteit) {
 }
 
 $flyer = null;
+$flyerPdf = null;
 $flyerFout = '';
 if ($gekozenActiviteit !== null) {
     try {
-        $flyer = zetFlyerPdfOm(dirname(__DIR__) . '/' . $gekozenActiviteit['datum']);
+        $flyerMap = dirname(__DIR__) . '/' . $gekozenActiviteit['datum'];
+        $flyer = vindFlyer($flyerMap);
+        $flyerPdf = $flyer === null ? vindFlyerBestand($flyerMap, ['pdf']) : null;
+    } catch (RuntimeException $e) {
+        error_log('Flyerdetectie: ' . $e->getMessage());
+        $flyerFout = $e->getMessage();
+    }
+}
+
+if (($_POST['actie'] ?? '') === 'flyer_opslaan') {
+    csrfValiderenOfAfwijzen();
+    header('Content-Type: application/json; charset=UTF-8');
+    try {
+        $pdfNaam = $_POST['pdf_naam'] ?? null;
+        $pdfHash = $_POST['pdf_hash'] ?? null;
+        $upload = $_FILES['flyer_jpg'] ?? null;
+        if ($gekozenActiviteit === null || $flyerFout !== '' || !is_string($pdfNaam) || !is_string($pdfHash)
+            || !is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
+            || !is_string($upload['tmp_name'] ?? null) || !is_uploaded_file($upload['tmp_name'])) {
+            throw new RuntimeException('De omgezette flyer kon niet worden ontvangen. Vernieuw de pagina en probeer opnieuw.');
+        }
+        $opgeslagenFlyer = slaFlyerJpgOp($flyerMap, $pdfNaam, $pdfHash, $upload['tmp_name']);
+        echo json_encode(['flyer' => $opgeslagenFlyer], JSON_THROW_ON_ERROR);
     } catch (RuntimeException $e) {
         error_log('Flyerconversie: ' . $e->getMessage());
-        $flyerFout = $e->getMessage();
+        http_response_code(400);
+        echo json_encode(['fout' => $e->getMessage()], JSON_THROW_ON_ERROR);
+    }
+    exit;
+}
+
+$pdfHash = null;
+$csrfToken = '';
+if ($flyerPdf !== null) {
+    $pdfHash = hash_file('sha256', $flyerMap . DIRECTORY_SEPARATOR . $flyerPdf);
+    if ($pdfHash === false) {
+        $flyerFout = 'De PDF-flyer kon niet worden gelezen.';
+    } else {
+        $csrfToken = csrfTokenOphalen();
     }
 }
 
@@ -516,8 +502,8 @@ if (isset($_POST['actie']) && in_array($_POST['actie'], ['opslaan', 'herbouw_par
 
     if (!$activiteit) {
         $melding = 'Activiteit niet gevonden.';
-    } elseif ($genereerPagina && $flyerFout !== '') {
-        $melding = 'De pagina is niet gegenereerd: ' . $flyerFout;
+    } elseif ($genereerPagina && ($flyerFout !== '' || $flyerPdf !== null)) {
+        $melding = 'De pagina is niet gegenereerd: de PDF-flyer is nog niet omgezet naar JPG.';
     } elseif ($genereerPagina && $gewensteBezetting === null) {
         $melding = 'De gewenste bezetting heeft niet het formaat 0201-0200[-timp]-66442.';
     } else {
@@ -778,6 +764,9 @@ if ($gekozenActiviteit !== null && $voorbeeldPartijen === []) {
         .partij-greep { cursor: grab; font-size: 1.3em; line-height: 1; padding: .2em .4em; }
     </style>
     <script src="https://cdn.ckeditor.com/4.22.1/full-all/ckeditor.js"></script>
+    <?php if ($flyerPdf !== null && $flyerFout === ''): ?>
+        <script defer src="flyer-conversie.js"></script>
+    <?php endif; ?>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             if (window.CKEDITOR) {
@@ -898,7 +887,7 @@ if ($gekozenActiviteit !== null && $voorbeeldPartijen === []) {
             <input type="hidden" name="activiteit_id" value="<?= $activiteitId ?>">
             <?php if ($gekozenActiviteit !== null): ?>
                 <h4><strong><?= html($gekozenActiviteit['omschrijving'] ?: 'Mozart op Zaterdag') ?></strong></h4>
-                <p class="flyer-status"><?php if ($flyerFout !== ''): ?><?= html($flyerFout) ?><?php elseif ($flyer !== null): ?>Flyer gevonden: <?= html($flyer) ?><?php else: ?>Geen flyer gevonden in de datummap (zoek naar een afbeelding of PDF met "MOZ flyer" in de bestandsnaam).<?php endif; ?></p>
+                <p class="flyer-status" id="flyer-status" <?php if ($flyerPdf !== null && $flyerFout === ''): ?>data-pdf-url="../<?= rawurlencode($gekozenActiviteit['datum']) ?>/<?= rawurlencode($flyerPdf) ?>" data-pdf-naam="<?= html($flyerPdf) ?>" data-pdf-hash="<?= html($pdfHash) ?>" data-activiteit-id="<?= (int) $activiteitId ?>" data-csrf-token="<?= html($csrfToken) ?>"<?php endif; ?>><?php if ($flyerFout !== ''): ?><?= html($flyerFout) ?><?php elseif ($flyer !== null): ?>Flyer gevonden: <?= html($flyer) ?><?php elseif ($flyerPdf !== null): ?>PDF-flyer gevonden: <?= html($flyerPdf) ?>. Bezig met omzetten; hiervoor is JavaScript nodig.<?php else: ?>Geen flyer gevonden in de datummap (zoek naar een afbeelding of PDF met "MOZ flyer" in de bestandsnaam).<?php endif; ?></p>
                 <?php $gegenereerdePagina = dirname(__DIR__) . '/' . $gekozenActiviteit['datum'] . '/index.php'; ?>
                 <?php if (is_file($gegenereerdePagina)): ?>
                     <p><a href="/<?= html($gekozenActiviteit['datum']) ?>/index.php" target="_blank">Open de gegenereerde pagina</a></p>
@@ -953,7 +942,7 @@ if ($gekozenActiviteit !== null && $voorbeeldPartijen === []) {
             <button class="w3-button w3-light-grey" type="submit" name="actie" value="herbouw_partijen">Partijenindeling opnieuw opbouwen</button>
             <button class="w3-button w3-light-grey" type="submit" name="actie" value="reset_versie" onclick="return confirm('Het versienummer wordt teruggezet naar 1. Doorgaan?');">Versienummer terugzetten naar 1</button>
             <button class="w3-button w3-red" type="submit" name="actie" value="verwijder_partijen" onclick="return confirm('De aangevinkte PDF-partijen worden definitief verwijderd. Doorgaan?');">Geselecteerde partijen wissen</button>
-            <button class="w3-button w3-blue" type="submit" name="actie" value="genereer">Webpagina genereren</button>
+            <button class="w3-button w3-blue" type="submit" name="actie" value="genereer" id="genereer-knop" <?= $flyerPdf !== null || $flyerFout !== '' ? 'disabled' : '' ?>>Webpagina genereren</button>
         </form>
     </div>
 </body>
