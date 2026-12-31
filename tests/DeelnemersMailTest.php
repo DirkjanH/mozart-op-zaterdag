@@ -77,16 +77,17 @@ final class DeelnemersMailTest extends TestCase
         self::assertStringContainsString('color:#15803d;', $html);
         self::assertStringContainsString('color:#b91c1c;', $html);
         self::assertStringContainsString('Geplaatst als viool 1', $html);
-        self::assertStringContainsString('Afgewezen', $html);
+        self::assertStringContainsString('Niet geplaatst', $html);
         self::assertStringContainsString('&lt;script&gt;', $html);
         self::assertStringNotContainsString('<script>', $html);
         self::assertStringNotContainsString('{{plaatsing}}', $html);
         $tekst = mailHtmlNaarTekst($html);
         self::assertStringContainsString("Geplaatst als viool 1 | \n30-06-2027", $tekst);
-        self::assertStringContainsString('Afgewezen', $tekst);
+        self::assertStringContainsString('Niet geplaatst', $tekst);
         $onderwerp = vulMailTemplate('{{plaatsing}}', $deelnemer, $activiteit, false);
         self::assertStringNotContainsString('<table', $onderwerp);
         self::assertStringContainsString('Geplaatst als viool 1', $onderwerp);
+        self::assertStringContainsString('Niet geplaatst', $onderwerp);
     }
 
     public function testGmailLinkmetadataVerdwijntZonderDeKlikbestemmingTeWijzigen(): void

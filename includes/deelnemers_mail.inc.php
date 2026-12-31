@@ -85,7 +85,7 @@ function plaatsingMailOverzicht(array $plaatsingen, bool $html = true): string
     $rijen = [];
     foreach ($plaatsingen as $plaatsing) {
         $geplaatst = (int) $plaatsing['toegelaten'] === 1;
-        $status = $geplaatst ? 'Geplaatst' : 'Afgewezen';
+        $status = $geplaatst ? 'Geplaatst' : 'Niet geplaatst';
         $partij = trim(($plaatsing['instrument'] ?? '') . ' ' . ($plaatsing['partij'] ?? ''));
         if ($geplaatst && $partij !== '') {
             $status .= ' als ' . $partij;

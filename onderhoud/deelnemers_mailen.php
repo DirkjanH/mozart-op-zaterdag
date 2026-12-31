@@ -846,8 +846,8 @@ if (is_array($wachtrij)) {
             <p class="w3-panel w3-pale-blue">
                 Deelnemers met minstens één ‘ja’ of ‘misschien’ van <?= htmlspecialchars(date('d-m-Y', strtotime($mailPeriode['start']))) ?>
                 tot en met <?= htmlspecialchars(date('d-m-Y', strtotime($mailPeriode['einde'] . ' -1 day'))) ?>.
-                <code>{{plaatsing}}</code> toont per activiteit plaatsing in groen of afwijzing in rood; ‘nee’ wordt weggelaten.
-                Controleer de indeling vóór verzending: niet toegelaten geldt als afgewezen.
+                <code>{{plaatsing}}</code> toont per activiteit plaatsing in groen of ‘niet geplaatst’ in rood; ‘nee’ wordt weggelaten.
+                Controleer de indeling vóór verzending: niet toegelaten geldt als niet geplaatst.
                 <?php if ($gekozenActiviteit === null): ?>Er zijn nog geen activiteiten in dit halfjaar.<?php endif; ?>
             </p>
         <?php endif; ?>
