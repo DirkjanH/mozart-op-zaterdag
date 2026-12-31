@@ -22,17 +22,31 @@ final class GenereerWebpaginasTest extends TestCase
         $begin = strpos($bron, '$gegenereerd = ');
         $einde = strpos($bron, 'if (file_put_contents($map', $begin);
         $paginaCode = substr($bron, $begin, $einde - $begin);
+        $begin = strpos($bron, '<p class="flyer-status">');
+        $einde = strpos($bron, '</p>', $begin) + strlen('</p>');
+        $statusCode = substr($bron, $begin, $einde - $begin);
 
         $map = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mozart-flyer-' . bin2hex(random_bytes(8));
         self::assertTrue(mkdir($map));
         $bestanden = ['MOZ flyer.pdf', 'moz flyer & 1.JPG', 'moz flyer z.png'];
         try {
+            self::assertNull(vindFlyer($map . DIRECTORY_SEPARATOR . 'ontbreekt'));
             file_put_contents($map . DIRECTORY_SEPARATOR . $bestanden[0], '');
+            $flyer = vindFlyer($map);
+            ob_start();
+            eval('?>' . $statusCode);
+            $status = ob_get_clean();
+            self::assertStringContainsString('Geen flyer gevonden', $status);
             self::assertSame("        <div>\n<p>Toelichting</p>\n        </div>\n", maakToelichtingHtml($map, '<p>Toelichting</p>', 'Titel'));
             self::assertSame('', maakToelichtingHtml($map, '', 'Titel'));
 
             file_put_contents($map . DIRECTORY_SEPARATOR . $bestanden[1], '');
             file_put_contents($map . DIRECTORY_SEPARATOR . $bestanden[2], '');
+            $flyer = vindFlyer($map);
+            ob_start();
+            eval('?>' . $statusCode);
+            $status = ob_get_clean();
+            self::assertStringContainsString('Flyer gevonden: moz flyer &amp; 1.JPG', $status);
             $html = maakToelichtingHtml($map, '<p>Toelichting</p>', 'Mozart & muziek');
             self::assertStringContainsString('src="moz%20flyer%20%26%201.JPG"', $html);
             self::assertStringContainsString('alt="Flyer voor Mozart &amp; muziek"', $html);

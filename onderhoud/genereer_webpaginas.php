@@ -315,23 +315,29 @@ function html(string $waarde): string
     return htmlspecialchars($waarde, ENT_QUOTES, 'UTF-8');
 }
 
-function maakToelichtingHtml(string $map, string $toelichting, string $titel): string
+function vindFlyer(string $map): ?string
 {
+    if (!file_exists($map)) {
+        return null;
+    }
     $bestanden = scandir($map);
     if ($bestanden === false) {
         throw new RuntimeException('De datummap kon niet worden gelezen.');
     }
 
-    $flyer = null;
     foreach ($bestanden as $bestand) {
         if (stripos($bestand, 'MOZ flyer') !== false
             && in_array(strtolower(pathinfo($bestand, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'], true)
             && is_file($map . DIRECTORY_SEPARATOR . $bestand)) {
-            $flyer = $bestand;
-            break;
+            return $bestand;
         }
     }
+    return null;
+}
 
+function maakToelichtingHtml(string $map, string $toelichting, string $titel): string
+{
+    $flyer = vindFlyer($map);
     if ($flyer === null) {
         return $toelichting === '' ? '' : "        <div>\n" . $toelichting . "\n        </div>\n";
     }
@@ -769,6 +775,8 @@ if ($gekozenActiviteit !== null && $voorbeeldPartijen === []) {
             <input type="hidden" name="activiteit_id" value="<?= $activiteitId ?>">
             <?php if ($gekozenActiviteit !== null): ?>
                 <h4><strong><?= html($gekozenActiviteit['omschrijving'] ?: 'Mozart op Zaterdag') ?></strong></h4>
+                <?php $flyer = vindFlyer(dirname(__DIR__) . '/' . $gekozenActiviteit['datum']); ?>
+                <p class="flyer-status"><?php if ($flyer !== null): ?>Flyer gevonden: <?= html($flyer) ?><?php else: ?>Geen flyer gevonden in de datummap (zoek naar een afbeelding met "MOZ flyer" in de bestandsnaam).<?php endif; ?></p>
                 <?php $gegenereerdePagina = dirname(__DIR__) . '/' . $gekozenActiviteit['datum'] . '/index.php'; ?>
                 <?php if (is_file($gegenereerdePagina)): ?>
                     <p><a href="/<?= html($gekozenActiviteit['datum']) ?>/index.php" target="_blank">Open de gegenereerde pagina</a></p>
