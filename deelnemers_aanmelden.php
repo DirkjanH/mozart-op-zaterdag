@@ -181,14 +181,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $foutmelding === '') {
             throw new Exception('Opmerkingen mogen maximaal 1000 tekens bevatten.');
         }
 
-        $beschikbaarheden = [];
-        foreach ($activiteiten as $activiteit) {
-            $status = trim($_POST['status_' . (int) $activiteit['id']] ?? 'nee');
-            if (!in_array($status, ['ja', 'misschien', 'nee'], true)) {
-                $status = 'nee';
-            }
-            $beschikbaarheden[(int) $activiteit['id']] = $status;
-        }
+        $beschikbaarheden = leesAanmeldBeschikbaarheden(
+            $_POST,
+            array_map(static fn (array $activiteit): int => (int) $activiteit['id'], $activiteiten)
+        );
 
         $verwerkteAanmelding = verwerkAanmelding(
             $pdo,
@@ -215,14 +211,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $foutmelding === '') {
         }
         $beschikbaarheidRijen = [];
         foreach ($activiteiten as $activiteit) {
-            $status = trim($_POST['status_' . (int) $activiteit['id']] ?? 'nee');
+            $status = $verwerkteAanmelding['statussen'][(int) $activiteit['id']] ?? '';
             $datum = nederlandseDatum(new DateTimeImmutable($activiteit['datum']));
             $statusKleur = match ($status) {
                 'ja' => '#198754',
                 'misschien' => '#ff9800',
-                default => '#dc3545',
+                'nee' => '#dc3545',
+                default => '#6b7280',
             };
-            $beschikbaarheidRijen[] = '<tr><td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">' . $datum . '</td><td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">' . htmlspecialchars($activiteit['omschrijving'] ?? '', ENT_QUOTES, 'UTF-8') . '</td><td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;"><strong style="color:' . $statusKleur . '">' . htmlspecialchars(ucfirst($status), ENT_QUOTES, 'UTF-8') . '</strong></td></tr>';
+            $statusTekst = $status === '' ? 'Onbekend' : ucfirst($status);
+            $beschikbaarheidRijen[] = '<tr><td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">' . $datum . '</td><td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">' . htmlspecialchars($activiteit['omschrijving'] ?? '', ENT_QUOTES, 'UTF-8') . '</td><td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;"><strong style="color:' . $statusKleur . '">' . htmlspecialchars($statusTekst, ENT_QUOTES, 'UTF-8') . '</strong></td></tr>';
         }
         $wilOpDeHoogteGehoudenWorden = (int) $opDeHoogteHouden === 1;
         $opDeHoogteGehoudenAntwoord = $wilOpDeHoogteGehoudenWorden
@@ -544,14 +542,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $foutmelding !== '') {
             <!-- Beschikbaarheid -->
             <div class="form-section">
                 <h3>Beschikbaarheid voor toekomstige activiteiten</h3>
-                <p>Geef aan of je beschikbaar bent voor de volgende activiteiten:</p>
+                <p>Geef aan of je beschikbaar bent voor de volgende activiteiten. Zolang je geen keuze maakt, is je beschikbaarheid onbekend. Daarna kun je kiezen tussen ja, misschien en nee.</p>
 
                 <?php foreach ($activiteiten as $activiteit): ?>
                     <div class="form-group">
                         <label style="font-weight: bold;"><?= htmlspecialchars(date('d-m-Y', strtotime($activiteit['datum'])) . ' - ' . $activiteit['plaats']) ?></label>
                         <p style="margin: 0 0 0.5em 0; font-size: 0.9em; color: #666;"><?= htmlspecialchars($activiteit['omschrijving'] ?? '') ?></p>
                         <div class="radio-group">
-                            <?php $status_geselecteerd = $activiteit_statussen[(int) $activiteit['id']] ?? 'nee'; ?>
+                            <?php $status_geselecteerd = $activiteit_statussen[(int) $activiteit['id']] ?? ''; ?>
                             <div class="radio-item">
                                 <input type="radio" id="status_ja_<?= (int) $activiteit['id'] ?>" name="status_<?= (int) $activiteit['id'] ?>" value="ja" <?= $status_geselecteerd === 'ja' ? 'checked' : '' ?>>
                                 <label for="status_ja_<?= (int) $activiteit['id'] ?>" style="margin: 0; font-weight: normal;">Ja, ik ben beschikbaar</label>
@@ -563,6 +561,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $foutmelding !== '') {
                             <div class="radio-item">
                                 <input type="radio" id="status_nee_<?= (int) $activiteit['id'] ?>" name="status_<?= (int) $activiteit['id'] ?>" value="nee" <?= $status_geselecteerd === 'nee' ? 'checked' : '' ?>>
                                 <label for="status_nee_<?= (int) $activiteit['id'] ?>" style="margin: 0; font-weight: normal;">Nee, niet beschikbaar</label>
+                            </div>
+                            <div class="radio-item">
+                                <input type="radio" id="status_onbekend_<?= (int) $activiteit['id'] ?>" name="status_<?= (int) $activiteit['id'] ?>" value="" disabled <?= $status_geselecteerd === '' ? 'checked' : '' ?>>
+                                <label for="status_onbekend_<?= (int) $activiteit['id'] ?>" style="margin: 0; font-weight: normal; color: #777;"><em>Onbekend</em></label>
                             </div>
                         </div>
                     </div>

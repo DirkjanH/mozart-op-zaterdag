@@ -71,6 +71,51 @@ final class AanmeldingTest extends TestCase
         self::assertSame([10 => 'misschien'], $hersteld['statussen']);
     }
 
+    public function testAlleenIngevuldeBeschikbaarheidWordtVerwerkt(): void
+    {
+        self::assertSame(
+            [1 => 'ja', 3 => 'nee', 4 => 'misschien'],
+            leesAanmeldBeschikbaarheden(
+                ['status_1' => 'ja', 'status_3' => 'nee', 'status_4' => 'misschien'],
+                [1, 2, 3, 4]
+            )
+        );
+        $this->expectException(InvalidArgumentException::class);
+        leesAanmeldBeschikbaarheden(['status_2' => 'ongeldig'], [2]);
+    }
+
+    public function testOnbekendKanNietAlsAntwoordWordenOpgeslagen(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        leesAanmeldBeschikbaarheden(['status_1' => ''], [1]);
+    }
+
+    public function testAanmeldformulierToontOnbekendAlsUitgeschakeldeOptie(): void
+    {
+        $bron = file_get_contents(__DIR__ . '/../deelnemers_aanmelden.php');
+        $begin = strpos($bron, '<?php foreach ($activiteiten as $activiteit): ?>');
+        $einde = strpos($bron, '<?php endforeach; ?>', $begin) + strlen('<?php endforeach; ?>');
+        $activiteiten = array_map(
+            static fn (int $id): array => ['id' => $id, 'datum' => '2027-01-01', 'plaats' => 'Utrecht'],
+            [1, 2, 3, 4, 5, 6]
+        );
+        $activiteit_statussen = [2 => 'nee', 3 => 'ja', 4 => 'misschien', 5 => '', 6 => null];
+        ob_start();
+        eval('?>' . substr($bron, $begin, $einde - $begin));
+        $html = ob_get_clean();
+        foreach (['ja', 'misschien', 'nee'] as $status) {
+            self::assertDoesNotMatchRegularExpression('/<input[^>]*id="status_' . $status . '_1"[^>]*checked/', $html);
+        }
+        foreach ([1, 5, 6] as $id) {
+            self::assertMatchesRegularExpression('/<input[^>]*id="status_onbekend_' . $id . '"[^>]*disabled[^>]*checked/', $html);
+        }
+        foreach ([2 => 'nee', 3 => 'ja', 4 => 'misschien'] as $id => $status) {
+            self::assertMatchesRegularExpression('/<input[^>]*id="status_' . $status . '_' . $id . '"[^>]*checked/', $html);
+            self::assertDoesNotMatchRegularExpression('/<input[^>]*id="status_onbekend_' . $id . '"[^>]*checked/', $html);
+        }
+        self::assertMatchesRegularExpression('/<label for="status_onbekend_1"[^>]*color: #777;[^>]*><em>Onbekend<\/em><\/label>/', $html);
+    }
+
     public function testOpmerkingenWordenVeiligAlsMailblokWeergegeven(): void
     {
         self::assertSame('', aanmeldOpmerkingenBlok(" \n "));
@@ -184,6 +229,55 @@ final class AanmeldingTest extends TestCase
         self::assertSame('ja', $pdo->query('SELECT status FROM activiteit_deelnemers WHERE deelnemer_id = 1 AND activiteit_id = 1')->fetchColumn());
         self::assertNotNull($pdo->query('SELECT beschikbaar_sinds FROM activiteit_deelnemers WHERE deelnemer_id = 1 AND activiteit_id = 1')->fetchColumn());
         self::assertSame(2, (int) $pdo->query('SELECT instrument_id FROM deelnemer_instrumenten WHERE deelnemer_id = 1')->fetchColumn());
+    }
+
+    public function testOnbeantwoordeActiviteitenBlijvenOnbekendEnBestaandeAntwoordenBlijvenBewaard(): void
+    {
+        $pdo = $this->database();
+        $gegevens = [
+            'voornaam' => 'Ada', 'achternaam' => 'Speler', 'email' => 'ada@example.org',
+            'telefoon' => null, 'postcode' => null, 'plaats' => null, 'muzikale_ervaring' => null,
+            'opmerkingen' => null, 'op_de_hoogte_houden' => 1,
+        ];
+        $eerste = verwerkAanmelding($pdo, $gegevens, [], leesAanmeldBeschikbaarheden([
+            'status_1' => 'ja', 'status_3' => 'nee',
+        ], [1, 2, 3]));
+        self::assertSame([1 => 'ja', 3 => 'nee'], $eerste['statussen']);
+        self::assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM activiteit_deelnemers WHERE activiteit_id = 2')->fetchColumn());
+
+        $pdo->exec("UPDATE deelnemers SET beschikbaarheid_gewijzigd_op = '2026-01-03 12:00:00'");
+        $ongewijzigd = verwerkAanmelding($pdo, $gegevens, [], leesAanmeldBeschikbaarheden([], [1, 2, 3]));
+        self::assertSame([1 => 'ja', 3 => 'nee'], $ongewijzigd['statussen']);
+        self::assertSame('2026-01-03 12:00:00', $pdo->query('SELECT beschikbaarheid_gewijzigd_op FROM deelnemers')->fetchColumn());
+
+        $tweede = verwerkAanmelding($pdo, $gegevens, [], leesAanmeldBeschikbaarheden([
+            'status_2' => 'nee',
+        ], [1, 2, 3]));
+        self::assertSame([1 => 'ja', 2 => 'nee', 3 => 'nee'], $tweede['statussen']);
+        self::assertSame([], $tweede['waarschuwingen']);
+    }
+
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    public function testBevestigingsmailToontOnbekendEnBewaardeAntwoorden(): void
+    {
+        function nederlandseDatum(DateTimeInterface $datum): string
+        {
+            return $datum->format('d-m-Y');
+        }
+
+        $bron = file_get_contents(__DIR__ . '/../deelnemers_aanmelden.php');
+        $begin = strpos($bron, '$beschikbaarheidRijen = [];');
+        $einde = strpos($bron, '$wilOpDeHoogteGehoudenWorden =', $begin);
+        $activiteiten = [
+            ['id' => 1, 'datum' => '2027-01-01', 'omschrijving' => 'Een'],
+            ['id' => 2, 'datum' => '2027-02-01', 'omschrijving' => 'Twee'],
+            ['id' => 3, 'datum' => '2027-03-01', 'omschrijving' => 'Drie'],
+        ];
+        $verwerkteAanmelding = ['statussen' => [1 => 'ja', 3 => 'nee']];
+        eval(substr($bron, $begin, $einde - $begin));
+        self::assertStringContainsString('color:#198754">Ja</strong>', $beschikbaarheidRijen[0]);
+        self::assertStringContainsString('color:#6b7280">Onbekend</strong>', $beschikbaarheidRijen[1]);
+        self::assertStringContainsString('color:#dc3545">Nee</strong>', $beschikbaarheidRijen[2]);
     }
 
     public function testBeschikbaarheidsdatumBlijftBijJaEnMisschienEnBegintOpnieuwNaNee(): void

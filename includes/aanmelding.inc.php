@@ -137,6 +137,23 @@ function herstelAanmeldFormulier(
     ];
 }
 
+function leesAanmeldBeschikbaarheden(array $post, array $activiteitIds): array
+{
+    $beschikbaarheden = [];
+    foreach ($activiteitIds as $activiteitId) {
+        $veld = 'status_' . $activiteitId;
+        if (!array_key_exists($veld, $post)) {
+            continue;
+        }
+        $status = is_string($post[$veld]) ? trim($post[$veld]) : null;
+        if (!in_array($status, ['ja', 'misschien', 'nee'], true)) {
+            throw new InvalidArgumentException('Ongeldige beschikbaarheid opgegeven.');
+        }
+        $beschikbaarheden[(int) $activiteitId] = $status;
+    }
+    return $beschikbaarheden;
+}
+
 function aanmeldOpmerkingenBlok(string $opmerkingen): string
 {
     $opmerkingen = trim($opmerkingen);
@@ -347,8 +364,14 @@ function verwerkAanmelding(
         if ($beschikbaarheidGewijzigd) {
             $pdo->prepare('UPDATE deelnemers SET beschikbaarheid_gewijzigd_op = CURRENT_TIMESTAMP WHERE id = ?')->execute([$deelnemerId]);
         }
+        $stmt = $pdo->prepare('SELECT activiteit_id, status FROM activiteit_deelnemers WHERE deelnemer_id = ? ORDER BY activiteit_id');
+        $stmt->execute([$deelnemerId]);
+        $statussen = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $rij) {
+            $statussen[(int) $rij['activiteit_id']] = $rij['status'];
+        }
         $pdo->commit();
-        return ['deelnemer_id' => $deelnemerId, 'waarschuwingen' => $waarschuwingen];
+        return ['deelnemer_id' => $deelnemerId, 'waarschuwingen' => $waarschuwingen, 'statussen' => $statussen];
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
