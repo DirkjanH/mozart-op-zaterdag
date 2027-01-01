@@ -428,6 +428,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $foutmelding !== '') {
         .radio-group { display: flex; flex-direction: column; gap: 0.5em; }
         .radio-item { display: flex; align-items: center; }
         .radio-item input[type="radio"] { margin-right: 0.5em; }
+        .onbekend-label { color: #777; }
+        .radio-item input[type="radio"]:checked + .onbekend-label { color: #ffb74d; }
         .button-group { display: flex; gap: 1em; margin-top: 2em; }
         .w3-button { padding: 0.6em 1.2em; cursor: pointer; border: none; border-radius: 2px; font-size: 1em; }
         .melding { padding: 1em; border-radius: 2px; margin-bottom: 1em; }
@@ -564,7 +566,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $foutmelding !== '') {
                             </div>
                             <div class="radio-item">
                                 <input type="radio" id="status_onbekend_<?= (int) $activiteit['id'] ?>" name="status_<?= (int) $activiteit['id'] ?>" value="" disabled <?= $status_geselecteerd === '' ? 'checked' : '' ?>>
-                                <label for="status_onbekend_<?= (int) $activiteit['id'] ?>" style="margin: 0; font-weight: normal; color: #ffb74d;"><em>Onbekend</em></label>
+                                <label class="onbekend-label" for="status_onbekend_<?= (int) $activiteit['id'] ?>" style="margin: 0; font-weight: normal;"><em>Onbekend</em></label>
                             </div>
                         </div>
                     </div>

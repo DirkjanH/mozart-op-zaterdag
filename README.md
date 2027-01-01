@@ -13,8 +13,9 @@ als ja/misschien aanmeldt. Wisselen tussen ja en misschien behoudt het tijdstip.
 Bij het bewerken van een deelnemer staat ook wanneer diens beschikbaarheid
 voor het laatst is gewijzigd; oudere wijzigingen zijn onbekend.
 
-In het aanmeldformulier wordt een niet-ingevulde beschikbaarheid als de lichtoranje,
-niet-selecteerbare optie *Onbekend* getoond. Alleen een expliciete keuze voor
+In het aanmeldformulier wordt een niet-ingevulde beschikbaarheid als de
+niet-selecteerbare optie *Onbekend* getoond: lichtoranje als deze geselecteerd
+is en anders grijs. Alleen een expliciete keuze voor
 **nee** wordt als nee opgeslagen; een eenmaal ingevuld antwoord kan niet via
 dit formulier teruggezet worden naar onbekend. Eerder opgeslagen antwoorden
 blijven ongewijzigd.
