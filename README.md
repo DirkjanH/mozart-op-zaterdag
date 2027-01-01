@@ -35,11 +35,13 @@ ook wanneer zij nergens zijn geplaatst. Iedere deelnemer ontvangt één mail.
 
 De invoegcode `{{plaatsing}}` toont een tabel met datum, activiteit, locatie en
 plaatsingsbesluit voor die deelnemer. **Geplaatst** wordt groen weergegeven,
-inclusief instrument en partij; **Afgewezen** wordt rood weergegeven.
-Activiteiten met beschikbaarheid **nee** en activiteiten buiten de gekozen
-helft worden weggelaten. Controleer vooraf alle toelatingsbesluiten: het systeem
-kent geen aparte status voor nog niet beoordeelde aanmeldingen, dus niet
-toegelaten betekent hier afgewezen.
+inclusief instrument en partij; **Niet geplaatst** wordt rood weergegeven.
+Voor de eerste helft staan alle activiteiten in het overzicht: **Niet beschikbaar**
+bij een antwoord **nee** is blauw en **Onbekend** betekent dat geen antwoord is
+ingevuld. Voor de tweede helft worden deze activiteiten weggelaten. Activiteiten
+buiten de gekozen helft worden altijd weggelaten. Controleer vooraf alle
+toelatingsbesluiten: het systeem kent geen aparte status voor nog niet beoordeelde aanmeldingen, dus niet
+toegelaten betekent hier niet geplaatst.
 
 De standaardtekst voor een halfjaarmail bevat `{{plaatsing}}`. Handmatige
 ontvangerselectie, serverconcepten, de testmail naar Dirkjan en verzending in

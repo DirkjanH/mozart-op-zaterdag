@@ -8,6 +8,7 @@ function mailHalfjaren(DateTimeImmutable $vandaag): array
             'label' => 'Plaatsingen 1e helft ' . $jaar,
             'start' => $jaar . '-01-01',
             'einde' => $jaar . '-07-01',
+            'alle_activiteiten' => true,
         ],
         'plaatsing_' . $jaar . '_2' => [
             'label' => 'Plaatsingen 2e helft ' . $jaar,
@@ -42,15 +43,22 @@ function laadHalfjaarMailDeelnemers(PDO $pdo, array $periode): array
 {
     $stmt = $pdo->prepare(
         "SELECT d.id, d.voornaam, d.achternaam, d.email, a.id AS activiteit_id,
-                a.datum, a.plaats, a.omschrijving, ad.toegelaten, ad.partij, i.naam AS instrument
-         FROM activiteit_deelnemers ad
-         JOIN deelnemers d ON d.id = ad.deelnemer_id
-         JOIN activiteiten a ON a.id = ad.activiteit_id
-         LEFT JOIN instrumenten i ON i.id = ad.instrument_id
-         WHERE a.datum >= ? AND a.datum < ? AND ad.status IN ('ja', 'misschien')
-         ORDER BY d.achternaam, d.voornaam, d.id, a.datum, a.id"
+                a.datum, a.plaats, a.omschrijving, ad.status, ad.toegelaten, ad.partij, i.naam AS instrument
+         FROM deelnemers d
+         JOIN (
+             SELECT DISTINCT beschikbaar.deelnemer_id
+             FROM activiteit_deelnemers beschikbaar
+             JOIN activiteiten activiteit ON activiteit.id = beschikbaar.activiteit_id
+             WHERE beschikbaar.status IN ('ja', 'misschien')
+               AND activiteit.datum >= ? AND activiteit.datum < ?
+         ) ontvangers ON ontvangers.deelnemer_id = d.id
+         JOIN activiteiten a ON a.datum >= ? AND a.datum < ?
+         LEFT JOIN activiteit_deelnemers ad ON ad.deelnemer_id = d.id AND ad.activiteit_id = a.id
+         LEFT JOIN instrumenten i ON i.id = ad.instrument_id"
+        . (empty($periode['alle_activiteiten']) ? " WHERE ad.status IN ('ja', 'misschien')" : '')
+        . ' ORDER BY d.achternaam, d.voornaam, d.id, a.datum, a.id'
     );
-    $stmt->execute([$periode['start'], $periode['einde']]);
+    $stmt->execute([$periode['start'], $periode['einde'], $periode['start'], $periode['einde']]);
     $deelnemers = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $rij) {
         $id = (int) $rij['id'];
@@ -69,7 +77,10 @@ function laadHalfjaarMailDeelnemers(PDO $pdo, array $periode): array
     }
     foreach ($deelnemers as &$deelnemer) {
         $deelnemer['instrument'] = implode(', ', array_unique(array_filter(
-            array_column($deelnemer['plaatsingen'], 'instrument'),
+            array_column(array_filter(
+                $deelnemer['plaatsingen'],
+                static fn (array $plaatsing): bool => in_array($plaatsing['status'], ['ja', 'misschien'], true)
+            ), 'instrument'),
             static fn ($instrument): bool => $instrument !== null && $instrument !== ''
         )));
     }
@@ -84,8 +95,14 @@ function plaatsingMailOverzicht(array $plaatsingen, bool $html = true): string
     }
     $rijen = [];
     foreach ($plaatsingen as $plaatsing) {
-        $geplaatst = (int) $plaatsing['toegelaten'] === 1;
-        $status = $geplaatst ? 'Geplaatst' : 'Niet geplaatst';
+        $beschikbaarheid = array_key_exists('status', $plaatsing) ? $plaatsing['status'] : 'ja';
+        $geplaatst = in_array($beschikbaarheid, ['ja', 'misschien'], true) && (int) $plaatsing['toegelaten'] === 1;
+        [$status, $kleur] = match ($beschikbaarheid) {
+            'ja', 'misschien' => $geplaatst ? ['Geplaatst', '#15803d'] : ['Niet geplaatst', '#b91c1c'],
+            'nee' => ['Niet beschikbaar', '#2563eb'],
+            null, '' => ['Onbekend', '#6b7280'],
+            default => throw new UnexpectedValueException('Ongeldige beschikbaarheid in het plaatsingsoverzicht.'),
+        };
         $partij = trim(($plaatsing['instrument'] ?? '') . ' ' . ($plaatsing['partij'] ?? ''));
         if ($geplaatst && $partij !== '') {
             $status .= ' als ' . $partij;
@@ -100,7 +117,6 @@ function plaatsingMailOverzicht(array $plaatsingen, bool $html = true): string
             continue;
         }
         $cellen = array_map(static fn (string $waarde): string => htmlspecialchars($waarde, ENT_QUOTES, 'UTF-8'), $waarden);
-        $kleur = $geplaatst ? '#15803d' : '#b91c1c';
         $stijl = 'padding:8px 10px;border-bottom:1px solid #e5e7eb;';
         $rijen[] = '<tr><td style="' . $stijl . '">' . $cellen[0] . '</td>'
             . '<td style="' . $stijl . '">' . $cellen[1] . '</td>'

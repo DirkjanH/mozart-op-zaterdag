@@ -63,6 +63,14 @@ function markeerHalfjaarMailVerzonden(PDO $pdo, string $token, array $plaatsinge
              VALUES (?, ?, ?)'
         );
         foreach ($plaatsingen as $plaatsing) {
+            if (array_key_exists('status', $plaatsing)) {
+                if (in_array($plaatsing['status'], ['nee', null, ''], true)) {
+                    continue;
+                }
+                if (!in_array($plaatsing['status'], ['ja', 'misschien'], true)) {
+                    throw new InvalidArgumentException('Ongeldige beschikbaarheid in het halfjaarplaatsingsoverzicht.');
+                }
+            }
             $activiteitId = filter_var($plaatsing['activiteit_id'] ?? null, FILTER_VALIDATE_INT);
             if ($activiteitId === false || $activiteitId < 1) {
                 throw new InvalidArgumentException('Ongeldige activiteit in het halfjaarplaatsingsoverzicht.');

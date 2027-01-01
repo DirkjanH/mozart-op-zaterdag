@@ -21,7 +21,7 @@ final class DeelnemersMailTest extends TestCase
         self::assertArrayHasKey('plaatsing_2028_1', mailHalfjaren(new DateTimeImmutable('2027-01-01')));
     }
 
-    public function testOntvangersZijnUniekEnAlleenJaOfMisschienBinnenHalfjaar(): void
+    public function testOntvangersZijnUniekEnHebbenJaOfMisschienBinnenHalfjaar(): void
     {
         $pdo = $this->database();
         $halfjaren = mailHalfjaren(new DateTimeImmutable('2026-10-26'));
@@ -30,13 +30,42 @@ final class DeelnemersMailTest extends TestCase
         self::assertSame(['2027-01-01', '2027-06-30'], array_column($eerste[0]['plaatsingen'], 'datum'));
         self::assertSame([2, 3], array_column($eerste[0]['plaatsingen'], 'activiteit_id'));
         self::assertSame('viool', $eerste[0]['instrument']);
-        self::assertCount(1, $eerste[1]['plaatsingen']);
-        self::assertSame([0], array_column($eerste[1]['plaatsingen'], 'toegelaten'));
+        self::assertSame(['misschien', 'nee'], array_column($eerste[1]['plaatsingen'], 'status'));
+        self::assertSame([0, 0], array_column($eerste[1]['plaatsingen'], 'toegelaten'));
 
         $tweede = laadHalfjaarMailDeelnemers($pdo, $halfjaren['plaatsing_2027_2']);
         self::assertSame([1, 3], array_column($tweede, 'id'));
         self::assertSame(['2027-07-01'], array_column($tweede[0]['plaatsingen'], 'datum'));
         self::assertSame(['2027-12-31'], array_column($tweede[1]['plaatsingen'], 'datum'));
+    }
+
+    public function testEersteHalfjaarToontOokNietBeschikbaarEnOnbekend(): void
+    {
+        $pdo = $this->database();
+        $pdo->exec(
+            'INSERT INTO activiteiten VALUES
+                (7, "2027-03-01", "Stadsklooster", "Niet beschikbaar"),
+                (8, "2027-04-01", "Marnixzaal", "Geen antwoord"),
+                (9, "2027-05-01", "Marnixzaal", "Leeg antwoord");
+             INSERT INTO activiteit_deelnemers VALUES
+                (1, 7, "nee", 1, 2, "1"),
+                (1, 9, "", NULL, NULL, NULL)'
+        );
+        $periode = mailHalfjaren(new DateTimeImmutable('2026-10-26'))['plaatsing_2027_1'];
+        $deelnemers = laadHalfjaarMailDeelnemers($pdo, $periode);
+        self::assertSame([1, 2], array_column($deelnemers, 'id'));
+        self::assertSame([2, 7, 8, 9, 3], array_column($deelnemers[0]['plaatsingen'], 'activiteit_id'));
+        self::assertSame('viool', $deelnemers[0]['instrument']);
+
+        $activiteit = ['datum' => '2027-01-01'];
+        $html = vulMailTemplate('{{plaatsing}}', $deelnemers[0], $activiteit);
+        self::assertMatchesRegularExpression('/color:#2563eb;[^>]*>Niet beschikbaar</', $html);
+        self::assertSame(2, substr_count($html, '>Onbekend</td>'));
+        self::assertStringContainsString('Geplaatst als viool 1', $html);
+        self::assertStringContainsString('Niet geplaatst', $html);
+        $tekst = vulMailTemplate('{{plaatsing}}', $deelnemers[0], $activiteit, false);
+        self::assertStringContainsString('Niet beschikbaar', $tekst);
+        self::assertStringContainsString('Onbekend', $tekst);
     }
 
     public function testHalfjaarMailregistreertDeOpgenomenPlaatsingen(): void
@@ -53,7 +82,10 @@ final class DeelnemersMailTest extends TestCase
 
         markeerHalfjaarMailVerzonden($pdo, 'token', [
             ['activiteit_id' => 12, 'toegelaten' => 1],
-            ['activiteit_id' => 13, 'toegelaten' => 0],
+            ['activiteit_id' => 13, 'toegelaten' => 0, 'status' => 'misschien'],
+            ['activiteit_id' => 14, 'toegelaten' => 1, 'status' => 'nee'],
+            ['activiteit_id' => 15, 'toegelaten' => null, 'status' => null],
+            ['activiteit_id' => 16, 'toegelaten' => null, 'status' => ''],
         ]);
 
         self::assertSame(
@@ -64,6 +96,16 @@ final class DeelnemersMailTest extends TestCase
             [['activiteit_id' => 12, 'toegelaten' => 1], ['activiteit_id' => 13, 'toegelaten' => 0]],
             $pdo->query('SELECT activiteit_id, toegelaten FROM mail_tracking_plaatsingen ORDER BY activiteit_id')->fetchAll(PDO::FETCH_ASSOC)
         );
+    }
+
+    public function testOngeldigeBeschikbaarheidWordtNietStilAlsPlaatsingGeregistreerd(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE mail_tracking_plaatsingen (token TEXT, activiteit_id INTEGER, toegelaten INTEGER)');
+        $this->expectException(InvalidArgumentException::class);
+        markeerHalfjaarMailVerzonden($pdo, 'token', [
+            ['activiteit_id' => 12, 'toegelaten' => 0, 'status' => 'ongeldig'],
+        ]);
     }
 
     public function testPlaatsingGeeftGroenRoodPartijEnVeiligHtml(): void
@@ -138,6 +180,7 @@ final class DeelnemersMailTest extends TestCase
         }
         self::assertStringContainsString('2 deelnemers:', $html);
         self::assertStringContainsString('Hieronder vind je je plaatsingen', $html);
+        self::assertStringContainsString('Ook ‘niet beschikbaar’ in blauw en ‘onbekend’ worden getoond.', $html);
         self::assertStringContainsString('name="doelgroep" value="' . $sleutel . '"', $html);
         self::assertStringContainsString('Testmail naar Dirkjan', $html);
         self::assertStringContainsString('{{plaatsing}}', $html);
