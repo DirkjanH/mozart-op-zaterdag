@@ -60,6 +60,10 @@ wachtrij vastgelegd. `{{datum}}`, `{{plaats}}` en `{{omschrijving}}` verwijzen b
 deze doelgroepen naar de eerste activiteit van de gekozen helft;
 `{{plaatsing}}` geeft het volledige persoonlijke overzicht.
 
+De doelgroep **Beschikbaarheid voor alle komende activiteiten onbekend** bevat
+deelnemers die voor geen enkele activiteit vanaf vandaag beschikbaarheid hebben
+ingevuld. Zonder komende activiteiten is deze doelgroep leeg.
+
 ## SMTP voor deelnemersmails
 
 Deelnemersmails en de bijbehorende testmail gebruiken `mailout.one.com` op poort

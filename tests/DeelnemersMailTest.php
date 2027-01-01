@@ -377,51 +377,51 @@ final class DeelnemersMailTest extends TestCase
 
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
-    public function testPaginaSelecteertAlleenDeelnemersZonderOpgaveVoorVolgendJaar(): void
+    public function testPaginaSelecteertAlleenDeelnemersZonderOpgaveVoorKomendeActiviteiten(): void
     {
-        $jaar = (int) (new DateTimeImmutable('now', new DateTimeZone('Europe/Amsterdam')))->format('Y') + 1;
         $pdo = $this->database();
-        $vorigJaar = $jaar - 1;
-        $daaropvolgendJaar = $jaar + 1;
-        $pdo->exec("UPDATE activiteiten SET datum =
-            CASE SUBSTR(datum, 1, 4)
-                WHEN '2026' THEN '$vorigJaar' || SUBSTR(datum, 5)
-                WHEN '2027' THEN '$jaar' || SUBSTR(datum, 5)
-                WHEN '2028' THEN '$daaropvolgendJaar' || SUBSTR(datum, 5)
-            END");
         $pdo->exec("INSERT INTO deelnemers VALUES
                 (4, 'Dee', 'D', 'dee@example.org'),
                 (5, 'Eef', 'E', 'eef@example.org'),
                 (6, 'Fie', 'F', 'fie@example.org'),
                 (7, 'Gijs', 'G', 'gijs@example.org'),
-                (8, 'Henk', 'H', 'henk@example.org');
+                (8, 'Henk', 'H', 'henk@example.org'),
+                (9, 'Iva', 'I', 'iva@example.org');
+            INSERT INTO activiteiten (id, datum, plaats, omschrijving)
+                VALUES (7, '2029-01-01', 'Stadsklooster', 'Later');
             INSERT INTO deelnemer_instrumenten VALUES (4, 1), (4, 2);
             INSERT INTO activiteit_deelnemers VALUES
-                (5, 1, 'ja', 0, NULL, NULL),
-                (5, 6, 'nee', 0, NULL, NULL),
-                (6, 2, '', 0, NULL, NULL),
-                (6, 3, NULL, 0, NULL, NULL),
-                (7, 5, 'misschien', 0, NULL, NULL),
-                (8, 2, 'nee', 0, NULL, NULL)");
+                (4, 1, 'ja', 0, NULL, NULL),
+                (4, 2, 'nee', 0, NULL, NULL),
+                (5, 7, 'ja', 0, NULL, NULL),
+                (6, 3, '', 0, NULL, NULL),
+                (6, 4, NULL, 0, NULL, NULL),
+                (7, 3, 'misschien', 0, NULL, NULL),
+                (8, 4, 'nee', 0, NULL, NULL)");
 
-        $html = $this->renderPagina($pdo, 'beschikbaarheid_onbekend');
-        self::assertStringContainsString('3 deelnemers: Beschikbaarheid voor alle activiteiten in ' . $jaar . ' onbekend', $html);
-        foreach (['Dee', 'Eef', 'Fie'] as $naam) {
+        $html = $this->renderPagina(
+            $pdo,
+            'beschikbaarheid_onbekend',
+            new DateTimeImmutable('2027-06-30', new DateTimeZone('Europe/Amsterdam'))
+        );
+        self::assertStringContainsString('3 deelnemers: Beschikbaarheid voor alle komende activiteiten onbekend', $html);
+        foreach (['Dee', 'Fie', 'Iva'] as $naam) {
             self::assertStringContainsString($naam, $html);
         }
-        foreach (['Ada', 'Bob', 'Cor', 'Gijs', 'Henk'] as $naam) {
+        foreach (['Ada', 'Bob', 'Cor', 'Eef', 'Gijs', 'Henk'] as $naam) {
             self::assertStringNotContainsString($naam, $html);
         }
+        self::assertStringContainsString('Activiteiten van vandaag tellen mee.', $html);
     }
 
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
-    public function testOnbekendeBeschikbaarheidIsLeegZonderActiviteitenVolgendJaar(): void
+    public function testOnbekendeBeschikbaarheidIsLeegZonderKomendeActiviteiten(): void
     {
         $pdo = $this->database();
         $pdo->exec("UPDATE activiteiten SET datum = '2000-01-01'");
         $html = $this->renderPagina($pdo, 'beschikbaarheid_onbekend');
-        self::assertStringContainsString('0 deelnemers: Beschikbaarheid voor alle activiteiten', $html);
+        self::assertStringContainsString('0 deelnemers: Beschikbaarheid voor alle komende activiteiten onbekend', $html);
         self::assertStringContainsString('is deze doelgroep leeg', $html);
     }
 

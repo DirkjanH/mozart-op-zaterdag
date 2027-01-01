@@ -63,11 +63,10 @@ foreach ($activiteiten as $activiteit) {
 $doelgroep = $_POST['doelgroep'] ?? $_GET['doelgroep'] ?? 'toegelaten';
 $vandaag = new DateTimeImmutable('now', new DateTimeZone('Europe/Amsterdam'));
 $halfjaren = mailHalfjaren($vandaag);
-$volgendJaar = (int) $vandaag->format('Y') + 1;
 $doelgroepen = [
     'toegelaten' => 'Toegelaten deelnemers voor deze activiteit',
     'alle_deelnemers' => 'Alle deelnemers',
-    'beschikbaarheid_onbekend' => 'Beschikbaarheid voor alle activiteiten in ' . $volgendJaar . ' onbekend',
+    'beschikbaarheid_onbekend' => 'Beschikbaarheid voor alle komende activiteiten onbekend',
     'strijkers' => 'Strijkers',
     'houtblazers' => 'Houtblazers',
     'koperblazers' => 'Koperblazers',
@@ -157,16 +156,14 @@ if ($mailPeriode !== null) {
     if ($doelgroep === 'alle_deelnemers') {
         $sql .= ' WHERE 1 = 1';
     } elseif ($doelgroep === 'beschikbaarheid_onbekend') {
-        $sql .= " WHERE EXISTS (SELECT 1 FROM activiteiten a WHERE a.datum >= ? AND a.datum < ?)
+        $sql .= " WHERE EXISTS (SELECT 1 FROM activiteiten a WHERE a.datum >= ?)
                   AND NOT EXISTS (
                       SELECT 1 FROM activiteit_deelnemers ad
                       JOIN activiteiten a ON a.id = ad.activiteit_id
-                      WHERE ad.deelnemer_id = d.id AND a.datum >= ? AND a.datum < ?
+                      WHERE ad.deelnemer_id = d.id AND a.datum >= ?
                         AND ad.status IS NOT NULL AND ad.status <> ''
                   )";
-        $start = $volgendJaar . '-01-01';
-        $einde = ($volgendJaar + 1) . '-01-01';
-        $parameters = [$start, $einde, $start, $einde];
+        $parameters = [$vandaag->format('Y-m-d'), $vandaag->format('Y-m-d')];
     } elseif ($doelgroep === 'overig') {
         $plaatshouders = implode(',', array_fill(0, count($alleFamilieInstrumenten), '?'));
         $sql .= " WHERE NOT EXISTS (SELECT 1 FROM deelnemer_instrumenten di2 JOIN instrumenten i2 ON i2.id = di2.instrument_id WHERE di2.deelnemer_id = d.id AND LOWER(TRIM(i2.naam)) IN ($plaatshouders))";
@@ -865,8 +862,8 @@ if (is_array($wachtrij)) {
 
         <?php if ($doelgroep === 'beschikbaarheid_onbekend'): ?>
             <p class="w3-panel w3-pale-blue">
-                Deelnemers die voor geen enkele activiteit in <?= $volgendJaar ?> beschikbaarheid hebben ingevuld.
-                Als er nog geen activiteiten in <?= $volgendJaar ?> zijn, is deze doelgroep leeg.
+                Deelnemers die voor geen enkele komende activiteit beschikbaarheid hebben ingevuld.
+                Activiteiten van vandaag tellen mee. Als er geen komende activiteiten zijn, is deze doelgroep leeg.
             </p>
         <?php endif; ?>
 
