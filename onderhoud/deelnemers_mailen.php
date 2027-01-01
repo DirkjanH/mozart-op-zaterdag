@@ -33,8 +33,6 @@ if ($actie === 'json_laden') {
             if (!is_array($concept) || ($concept['versie'] ?? null) !== 1 || !is_string($concept['onderwerp'] ?? null) || !is_string($concept['bericht'] ?? null)) {
                 throw new RuntimeException('Onbekend of onvolledig mailconcept.');
             }
-            $_POST['activiteit_id'] = (int) ($concept['activiteit_id'] ?? 0);
-            $_POST['doelgroep'] = $concept['doelgroep'] ?? 'toegelaten';
             $_POST['onderwerp'] = $concept['onderwerp'];
             $_POST['bericht'] = $concept['bericht'];
             $melding = 'Het geselecteerde serverconcept is geladen.';
@@ -191,8 +189,9 @@ uksort($instrumentKeuzes, 'strnatcasecmp');
 // Bij eerste weergave staat iedereen geselecteerd; na formulierinvoer is de meegestuurde selectie leidend.
 $selectieIngediend = isset($_POST['selectie_ingediend']);
 $alleenGeselecteerdenTonen = ($_POST['alleen_geselecteerden_tonen'] ?? '0') === '1';
-$geselecteerdeDeelnemerIds = $selectieIngediend && is_array($_POST['deelnemer_ids'] ?? null)
-    ? array_values(array_unique(array_filter(array_map('intval', $_POST['deelnemer_ids']), static fn (int $id): bool => $id > 0)))
+$ingediendeIds = is_array($_POST['deelnemer_ids'] ?? null) ? $_POST['deelnemer_ids'] : [];
+$geselecteerdeDeelnemerIds = $selectieIngediend
+    ? array_values(array_unique(array_filter(array_map('intval', $ingediendeIds), static fn (int $id): bool => $id > 0)))
     : array_map(static fn (array $deelnemer): int => (int) $deelnemer['id'], $deelnemers);
 $geselecteerdeDeelnemers = array_values(array_filter(
     $deelnemers,
@@ -774,7 +773,7 @@ if (is_array($wachtrij)) {
         </form>
 
         <?php if ($gekozenActiviteit !== null): ?>
-        <form method="post" enctype="multipart/form-data" class="w3-margin-bottom">
+        <form method="post" enctype="multipart/form-data" class="w3-margin-bottom" id="serverconcept-formulier">
             <input type="hidden" name="activiteit_id" value="<?= $activiteitId ?>">
             <input type="hidden" name="doelgroep" value="<?= htmlspecialchars($doelgroep, ENT_QUOTES, 'UTF-8') ?>">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
@@ -983,9 +982,18 @@ if (is_array($wachtrij)) {
         const selecteerInstrument = document.getElementById('selecteer-instrument');
         const alleenGeselecteerdenTonen = document.getElementById('alleen-geselecteerden-tonen');
         const alleenGeselecteerdenInvoer = document.getElementById('alleen-geselecteerden-invoer');
+        const serverConceptFormulier = document.getElementById('serverconcept-formulier');
         const deelnemerRijen = Array.from(document.querySelectorAll('[data-deelnemer-rij]'));
         const selectieOpslagSleutel = 'mozart-deelnemers-mail:' + <?= json_encode($activiteitId . ':' . $doelgroep, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
         const opgeslagenInstrument = sessionStorage.getItem(`${selectieOpslagSleutel}:instrument`);
+
+        serverConceptFormulier?.addEventListener('formdata', (event) => {
+            event.formData.append('selectie_ingediend', '1');
+            event.formData.append('alleen_geselecteerden_tonen', alleenGeselecteerdenTonen?.checked ? '1' : '0');
+            deelnemerSelecties.filter((checkbox) => checkbox.checked).forEach((checkbox) => {
+                event.formData.append('deelnemer_ids[]', checkbox.value);
+            });
+        });
 
         if (instrumentKeuze && opgeslagenInstrument && Array.from(instrumentKeuze.options).some((optie) => optie.value === opgeslagenInstrument)) {
             instrumentKeuze.value = opgeslagenInstrument;

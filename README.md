@@ -46,7 +46,9 @@ toegelaten betekent hier niet geplaatst.
 
 De standaardtekst voor een halfjaarmail bevat `{{plaatsing}}`. Handmatige
 ontvangerselectie, serverconcepten, de testmail naar Dirkjan en verzending in
-plukjes blijven beschikbaar. De plaatsingen worden bij het starten van de
+plukjes blijven beschikbaar. Bij het laden van een serverconcept blijven de
+gekozen activiteit, doelgroep en ontvangers behouden; alleen onderwerp en
+bericht worden overgenomen. De plaatsingen worden bij het starten van de
 wachtrij vastgelegd. `{{datum}}`, `{{plaats}}` en `{{omschrijving}}` verwijzen bij
 deze doelgroepen naar de eerste activiteit van de gekozen helft;
 `{{plaatsing}}` geeft het volledige persoonlijke overzicht.

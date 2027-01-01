@@ -3,6 +3,7 @@
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once __DIR__ . '/../includes/deelnemers_mail.inc.php';
 require_once __DIR__ . '/../includes/mail_tracking.php';
@@ -230,6 +231,65 @@ final class DeelnemersMailTest extends TestCase
         self::assertStringContainsString('Ada', $html);
     }
 
+    public static function serverconceptSelecties(): array
+    {
+        return [
+            'een deelnemer' => [[2], 1],
+            'geen deelnemers' => [[], 0],
+        ];
+    }
+
+    #[DataProvider('serverconceptSelecties')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testServerconceptLadenBehoudtActiviteitDoelgroepEnOntvangers(array $ids, int $aantal): void
+    {
+        $bestand = tempnam(sys_get_temp_dir(), 'mozart-concept-');
+        self::assertNotFalse($bestand);
+        try {
+            file_put_contents($bestand, json_encode([
+                'versie' => 1,
+                'activiteit_id' => 4,
+                'doelgroep' => 'alle_deelnemers',
+                'onderwerp' => 'Ander onderwerp',
+                'bericht' => '<p>Ander bericht</p>',
+            ], JSON_THROW_ON_ERROR));
+            $post = [
+                'actie' => 'json_laden',
+                'activiteit_id' => 2,
+                'doelgroep' => 'plaatsing_2027_1',
+                'server_concept' => 'json:mozart-mailconcept test.json',
+                'selectie_ingediend' => '1',
+                'alleen_geselecteerden_tonen' => '1',
+            ];
+            if ($ids !== []) {
+                $post['deelnemer_ids'] = $ids;
+            }
+            $html = $this->renderPagina(
+                $this->database(),
+                'plaatsing_2027_1',
+                new DateTimeImmutable('2027-01-01', new DateTimeZone('Europe/Amsterdam')),
+                $post,
+                $bestand
+            );
+            self::assertStringContainsString('Het geselecteerde serverconcept is geladen.', $html);
+            self::assertStringContainsString('name="activiteit_id" value="2"', $html);
+            self::assertStringContainsString('name="doelgroep" value="plaatsing_2027_1"', $html);
+            self::assertStringContainsString($aantal . ' geselecteerd', $html);
+            self::assertStringContainsString('id="alleen-geselecteerden-tonen" type="checkbox" checked', $html);
+            self::assertStringContainsString('value="Ander onderwerp"', $html);
+            self::assertStringContainsString('&lt;p&gt;Ander bericht&lt;/p&gt;', $html);
+            preg_match_all('/<input\s+class="deelnemer-selectie"[^>]*>/s', $html, $matches);
+            $geselecteerd = array_values(array_filter($matches[0], static fn (string $input): bool => str_contains($input, 'checked')));
+            self::assertCount($aantal, $geselecteerd);
+            if ($ids !== []) {
+                self::assertStringContainsString('value="2"', $geselecteerd[0]);
+            }
+        } finally {
+            unlink($bestand);
+        }
+    }
+
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
     public function testPaginaToontLeegHalfjaarZonderMailformulier(): void
@@ -292,12 +352,21 @@ final class DeelnemersMailTest extends TestCase
         self::assertStringContainsString('is deze doelgroep leeg', $html);
     }
 
-    private function renderPagina(PDO $pdo, string $doelgroep, ?DateTimeImmutable $testVandaag = null): string
+    private function renderPagina(
+        PDO $pdo,
+        string $doelgroep,
+        ?DateTimeImmutable $testVandaag = null,
+        array $testPost = [],
+        ?string $testConceptBestand = null
+    ): string
     {
         $bron = file_get_contents(__DIR__ . '/../onderhoud/deelnemers_mailen.php');
         $bron = preg_replace('/^require_once .*;\r?$/m', '', $bron);
         $bron = str_replace('zorgVoorMailTrackingTabel($pdo);', '', $bron);
         $bron = str_replace("GROUP_CONCAT(DISTINCT i.naam ORDER BY i.naam SEPARATOR ', ')", "GROUP_CONCAT(DISTINCT i.naam)", $bron);
+        if ($testConceptBestand !== null) {
+            $bron = str_replace("return \$map . '/' . \$bestandsnaam;", 'return ' . var_export($testConceptBestand, true) . ';', $bron);
+        }
         if ($testVandaag !== null) {
             $bron = str_replace(
                 "\$vandaag = new DateTimeImmutable('now', new DateTimeZone('Europe/Amsterdam'));",
@@ -309,7 +378,7 @@ final class DeelnemersMailTest extends TestCase
         $oudePost = $_POST;
         $oudeSession = $_SESSION ?? [];
         $_GET = ['doelgroep' => $doelgroep];
-        $_POST = [];
+        $_POST = $testPost;
         $_SESSION = [];
         ob_start();
         try {
