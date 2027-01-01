@@ -113,7 +113,7 @@ final class AanmeldingTest extends TestCase
             self::assertMatchesRegularExpression('/<input[^>]*id="status_' . $status . '_' . $id . '"[^>]*checked/', $html);
             self::assertDoesNotMatchRegularExpression('/<input[^>]*id="status_onbekend_' . $id . '"[^>]*checked/', $html);
         }
-        self::assertMatchesRegularExpression('/<label for="status_onbekend_1"[^>]*color: #777;[^>]*><em>Onbekend<\/em><\/label>/', $html);
+        self::assertMatchesRegularExpression('/<label for="status_onbekend_1"[^>]*color: #ffb74d;[^>]*><em>Onbekend<\/em><\/label>/', $html);
     }
 
     public function testOpmerkingenWordenVeiligAlsMailblokWeergegeven(): void

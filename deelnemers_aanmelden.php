@@ -564,7 +564,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $foutmelding !== '') {
                             </div>
                             <div class="radio-item">
                                 <input type="radio" id="status_onbekend_<?= (int) $activiteit['id'] ?>" name="status_<?= (int) $activiteit['id'] ?>" value="" disabled <?= $status_geselecteerd === '' ? 'checked' : '' ?>>
-                                <label for="status_onbekend_<?= (int) $activiteit['id'] ?>" style="margin: 0; font-weight: normal; color: #777;"><em>Onbekend</em></label>
+                                <label for="status_onbekend_<?= (int) $activiteit['id'] ?>" style="margin: 0; font-weight: normal; color: #ffb74d;"><em>Onbekend</em></label>
                             </div>
                         </div>
                     </div>
