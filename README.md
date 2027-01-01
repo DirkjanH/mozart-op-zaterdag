@@ -37,6 +37,13 @@ ook wanneer zij nergens zijn geplaatst. Iedere deelnemer ontvangt één mail.
 De invoegcode `{{plaatsing}}` toont een tabel met datum, activiteit, locatie en
 plaatsingsbesluit voor die deelnemer. **Geplaatst** wordt groen weergegeven,
 inclusief instrument en partij; **Niet geplaatst** wordt rood weergegeven.
+Bij **misschien** verschijnt in plaats daarvan **Beschikbaar?** in oranje als
+er een vacature voor het activiteitinstrument is. Zonder activiteitinstrument
+worden alle profielinstrumenten gecontroleerd; bij viool tellen vacatures voor
+beide vioolgroepen mee. De gewenste bezetting en de toegelaten deelnemers bepalen
+de vacatures, zoals op de activiteitspagina. Bij `str` zijn er geen berekende
+strijkersvacatures. Een beschikbaarheidsvraag wordt niet als bevestiging of
+afwijzing geregistreerd.
 Voor de eerste helft staan alle activiteiten in het overzicht: **Niet beschikbaar**
 bij een antwoord **nee** is blauw en **Onbekend** betekent dat geen antwoord is
 ingevuld. Voor de tweede helft worden deze activiteiten weggelaten. Activiteiten

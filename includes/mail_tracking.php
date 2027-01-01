@@ -70,6 +70,9 @@ function markeerHalfjaarMailVerzonden(PDO $pdo, string $token, array $plaatsinge
                 if (!in_array($plaatsing['status'], ['ja', 'misschien'], true)) {
                     throw new InvalidArgumentException('Ongeldige beschikbaarheid in het halfjaarplaatsingsoverzicht.');
                 }
+                if ($plaatsing['status'] === 'misschien' && !empty($plaatsing['vraag_beschikbaar'])) {
+                    continue;
+                }
             }
             $activiteitId = filter_var($plaatsing['activiteit_id'] ?? null, FILTER_VALIDATE_INT);
             if ($activiteitId === false || $activiteitId < 1) {

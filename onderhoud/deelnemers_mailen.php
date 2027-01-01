@@ -10,6 +10,7 @@ require_once __DIR__ . '/../includes/deelnemers_mail.inc.php';
 zorgVoorMailTrackingTabel($pdo);
 
 $melding = '';
+$plaatsingenFout = false;
 $resultaten = [];
 $actie = $_POST['actie'] ?? '';
 $csrfToken = csrfTokenOphalen();
@@ -90,7 +91,12 @@ if ($mailPeriode !== null) {
             break;
         }
     }
-    $deelnemers = laadHalfjaarMailDeelnemers($pdo, $mailPeriode);
+    try {
+        $deelnemers = laadHalfjaarMailDeelnemers($pdo, $mailPeriode);
+    } catch (UnexpectedValueException $e) {
+        $plaatsingenFout = true;
+        $melding = 'Plaatsingen konden niet worden geladen: ' . $e->getMessage();
+    }
 } elseif ($doelgroep === 'toegelaten' && $gekozenActiviteit !== null) {
     // Deze query gebruikt de concrete activiteitspartij; daarmee krijgt elke deelnemer de juiste mailpersonalisatie.
     $stmt = $pdo->prepare(
@@ -739,7 +745,7 @@ if (is_array($wachtrij)) {
         <h3>Deelnemers mailen</h3>
 
         <?php if ($melding !== ''): ?>
-            <p class="w3-panel <?= $resultaten !== [] && count(array_filter($resultaten, static fn (array $resultaat): bool => !$resultaat['gelukt'])) > 0 ? 'w3-pale-yellow w3-border-orange' : 'w3-pale-green w3-border-green' ?> w3-leftbar">
+            <p class="w3-panel <?= $plaatsingenFout || ($resultaten !== [] && count(array_filter($resultaten, static fn (array $resultaat): bool => !$resultaat['gelukt'])) > 0) ? 'w3-pale-yellow w3-border-orange' : 'w3-pale-green w3-border-green' ?> w3-leftbar">
                 <?= htmlspecialchars($melding) ?>
             </p>
         <?php endif; ?>
@@ -846,12 +852,13 @@ if (is_array($wachtrij)) {
                 Deelnemers met minstens één ‘ja’ of ‘misschien’ van <?= htmlspecialchars(date('d-m-Y', strtotime($mailPeriode['start']))) ?>
                 tot en met <?= htmlspecialchars(date('d-m-Y', strtotime($mailPeriode['einde'] . ' -1 day'))) ?>.
                 <code>{{plaatsing}}</code> toont per activiteit plaatsing in groen of ‘niet geplaatst’ in rood.
+                Bij ‘misschien’ met een vacature voor het instrument verschijnt ‘Beschikbaar?’ in oranje.
                 <?php if (!empty($mailPeriode['alle_activiteiten'])): ?>
                     Ook ‘niet beschikbaar’ in blauw en ‘onbekend’ worden getoond.
                 <?php else: ?>
                     ‘Nee’ en ontbrekende antwoorden worden weggelaten.
                 <?php endif; ?>
-                Controleer de indeling vóór verzending: niet toegelaten geldt als niet geplaatst.
+                Controleer de indeling vóór verzending: anders geldt niet toegelaten als niet geplaatst.
                 <?php if ($gekozenActiviteit === null): ?>Er zijn nog geen activiteiten in dit halfjaar.<?php endif; ?>
             </p>
         <?php endif; ?>

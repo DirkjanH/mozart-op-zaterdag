@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/bezetting.inc.php';
+
 function mailHalfjaren(DateTimeImmutable $vandaag): array
 {
     $jaar = (int) $vandaag->format('Y');
@@ -53,7 +55,8 @@ function laadHalfjaarMailDeelnemers(PDO $pdo, array $periode): array
 {
     $stmt = $pdo->prepare(
         "SELECT d.id, d.voornaam, d.achternaam, d.email, a.id AS activiteit_id,
-                a.datum, a.plaats, a.omschrijving, ad.status, ad.toegelaten, ad.partij, i.naam AS instrument
+                a.datum, a.plaats, a.omschrijving, a.gewenste_bezetting,
+                ad.status, ad.toegelaten, ad.partij, i.naam AS instrument
          FROM deelnemers d
          JOIN (
              SELECT DISTINCT beschikbaar.deelnemer_id
@@ -69,9 +72,75 @@ function laadHalfjaarMailDeelnemers(PDO $pdo, array $periode): array
         . ' ORDER BY d.achternaam, d.voornaam, d.id, a.datum, a.id'
     );
     $stmt->execute([$periode['start'], $periode['einde'], $periode['start'], $periode['einde']]);
+    $rijen = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $heeftMisschien = array_filter($rijen, static fn (array $rij): bool => $rij['status'] === 'misschien') !== [];
+    $bezetteStemgroepen = [];
+    $profielInstrumenten = [];
+    if ($heeftMisschien) {
+        $stmt = $pdo->prepare(
+            "SELECT ad.activiteit_id, ad.partij, i.naam AS instrument
+             FROM activiteit_deelnemers ad
+             JOIN activiteiten a ON a.id = ad.activiteit_id
+             LEFT JOIN instrumenten i ON i.id = ad.instrument_id
+             WHERE a.datum >= ? AND a.datum < ? AND ad.toegelaten = 1 AND ad.status <> 'nee'"
+        );
+        $stmt->execute([$periode['start'], $periode['einde']]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $speler) {
+            $stemgroep = bepaalStemgroep((string) ($speler['instrument'] ?? ''), (string) ($speler['partij'] ?? ''));
+            $activiteitId = (int) $speler['activiteit_id'];
+            $bezetteStemgroepen[$activiteitId][$stemgroep] = ($bezetteStemgroepen[$activiteitId][$stemgroep] ?? 0) + 1;
+        }
+
+        $stmt = $pdo->prepare(
+            "SELECT DISTINCT di.deelnemer_id, i.naam
+             FROM deelnemer_instrumenten di
+             JOIN instrumenten i ON i.id = di.instrument_id
+             JOIN activiteit_deelnemers ad ON ad.deelnemer_id = di.deelnemer_id
+             JOIN activiteiten a ON a.id = ad.activiteit_id
+             WHERE a.datum >= ? AND a.datum < ? AND ad.status = 'misschien' AND ad.instrument_id IS NULL"
+        );
+        $stmt->execute([$periode['start'], $periode['einde']]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $instrument) {
+            $profielInstrumenten[(int) $instrument['deelnemer_id']][] = $instrument['naam'];
+        }
+    }
+
+    $vacaturesPerActiviteit = [];
     $deelnemers = [];
-    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $rij) {
+    foreach ($rijen as $rij) {
         $id = (int) $rij['id'];
+        if ($rij['status'] === 'misschien') {
+            $instrumenten = $rij['instrument'] !== null && trim($rij['instrument']) !== ''
+                ? [$rij['instrument']]
+                : ($profielInstrumenten[$id] ?? []);
+            if ($instrumenten !== []) {
+                $activiteitId = (int) $rij['activiteit_id'];
+                if (!array_key_exists($activiteitId, $vacaturesPerActiviteit)) {
+                    $gewenst = ontleedGewensteBezetting((string) ($rij['gewenste_bezetting'] ?? ''));
+                    if ($gewenst === null) {
+                        throw new UnexpectedValueException(
+                            'Ongeldige gewenste bezetting voor activiteit ' . $rij['datum']
+                            . '; gebruik bijvoorbeeld 0201-0200-timp-66442.'
+                        );
+                    }
+                    $vacaturesPerActiviteit[$activiteitId] = [];
+                    foreach ($gewenst as $stemgroep => $aantal) {
+                        if ($aantal > ($bezetteStemgroepen[$activiteitId][$stemgroep] ?? 0)) {
+                            $vacaturesPerActiviteit[$activiteitId][$stemgroep] = true;
+                        }
+                    }
+                }
+                foreach ($instrumenten as $instrument) {
+                    $stemgroep = bepaalStemgroep((string) $instrument, '');
+                    if (isset($vacaturesPerActiviteit[$activiteitId][$stemgroep])
+                        || ($stemgroep === 'viool 1' && isset($vacaturesPerActiviteit[$activiteitId]['viool 2']))) {
+                        $rij['vraag_beschikbaar'] = true;
+                        break;
+                    }
+                }
+            }
+        }
+        unset($rij['gewenste_bezetting']);
         if (!isset($deelnemers[$id])) {
             $deelnemers[$id] = [
                 'id' => $id,
@@ -106,9 +175,13 @@ function plaatsingMailOverzicht(array $plaatsingen, bool $html = true): string
     $rijen = [];
     foreach ($plaatsingen as $plaatsing) {
         $beschikbaarheid = array_key_exists('status', $plaatsing) ? $plaatsing['status'] : 'ja';
-        $geplaatst = in_array($beschikbaarheid, ['ja', 'misschien'], true) && (int) $plaatsing['toegelaten'] === 1;
+        $vraagBeschikbaar = $beschikbaarheid === 'misschien' && !empty($plaatsing['vraag_beschikbaar']);
+        $geplaatst = !$vraagBeschikbaar && in_array($beschikbaarheid, ['ja', 'misschien'], true)
+            && (int) $plaatsing['toegelaten'] === 1;
         [$status, $kleur] = match ($beschikbaarheid) {
-            'ja', 'misschien' => $geplaatst ? ['Geplaatst', '#15803d'] : ['Niet geplaatst', '#b91c1c'],
+            'ja', 'misschien' => $vraagBeschikbaar
+                ? ['Beschikbaar?', '#d97706']
+                : ($geplaatst ? ['Geplaatst', '#15803d'] : ['Niet geplaatst', '#b91c1c']),
             'nee' => ['Niet beschikbaar', '#2563eb'],
             null, '' => ['Onbekend', '#6b7280'],
             default => throw new UnexpectedValueException('Ongeldige beschikbaarheid in het plaatsingsoverzicht.'),
