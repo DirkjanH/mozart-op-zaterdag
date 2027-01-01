@@ -29,7 +29,8 @@ mee worden gepubliceerd. Een fout wordt op de generatorpagina getoond.
 ## Plaatsingen per halfjaar mailen
 
 Op **Onderhoud > Deelnemers mailen** staan knoppen voor de eerste en tweede helft
-van volgend jaar. Het jaar wordt automatisch bepaald. Elke knop selecteert alle
+van het huidige jaar. Vanaf 1 oktober is ook de eerste helft van het volgende
+jaar beschikbaar. Het jaar wordt automatisch bepaald. Elke knop selecteert alle
 deelnemers met minstens één beschikbaarheid **ja** of **misschien** in die helft,
 ook wanneer zij nergens zijn geplaatst. Iedere deelnemer ontvangt één mail.
 

@@ -2,8 +2,8 @@
 
 function mailHalfjaren(DateTimeImmutable $vandaag): array
 {
-    $jaar = (int) $vandaag->format('Y') + 1;
-    return [
+    $jaar = (int) $vandaag->format('Y');
+    $halfjaren = [
         'plaatsing_' . $jaar . '_1' => [
             'label' => 'Plaatsingen 1e helft ' . $jaar,
             'start' => $jaar . '-01-01',
@@ -16,6 +16,16 @@ function mailHalfjaren(DateTimeImmutable $vandaag): array
             'einde' => ($jaar + 1) . '-01-01',
         ],
     ];
+    if ((int) $vandaag->format('n') >= 10) {
+        $volgendJaar = $jaar + 1;
+        $halfjaren['plaatsing_' . $volgendJaar . '_1'] = [
+            'label' => 'Plaatsingen 1e helft ' . $volgendJaar,
+            'start' => $volgendJaar . '-01-01',
+            'einde' => $volgendJaar . '-07-01',
+            'alle_activiteiten' => true,
+        ];
+    }
+    return $halfjaren;
 }
 
 function nederlandseDatumZonderJaar(string $datum): string

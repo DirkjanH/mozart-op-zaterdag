@@ -10,21 +10,51 @@ require_once __DIR__ . '/../includes/csrf.php';
 
 final class DeelnemersMailTest extends TestCase
 {
-    public function testHalfjarenGebruikenVolgendJaarEnExclusieveEinddatum(): void
+    public function testHalfjarenGebruikenHuidigJaarEnExclusieveEinddatum(): void
     {
-        $halfjaren = mailHalfjaren(new DateTimeImmutable('2026-12-31'));
+        $halfjaren = mailHalfjaren(new DateTimeImmutable('2027-01-01'));
         self::assertSame(['plaatsing_2027_1', 'plaatsing_2027_2'], array_keys($halfjaren));
+        self::assertSame('Plaatsingen 1e helft 2027', $halfjaren['plaatsing_2027_1']['label']);
+        self::assertSame('Plaatsingen 2e helft 2027', $halfjaren['plaatsing_2027_2']['label']);
         self::assertSame('2027-01-01', $halfjaren['plaatsing_2027_1']['start']);
         self::assertSame('2027-07-01', $halfjaren['plaatsing_2027_1']['einde']);
         self::assertSame('2027-07-01', $halfjaren['plaatsing_2027_2']['start']);
         self::assertSame('2028-01-01', $halfjaren['plaatsing_2027_2']['einde']);
-        self::assertArrayHasKey('plaatsing_2028_1', mailHalfjaren(new DateTimeImmutable('2027-01-01')));
+        self::assertArrayHasKey('plaatsing_2027_2', mailHalfjaren(new DateTimeImmutable('2027-12-31')));
+        self::assertArrayHasKey('plaatsing_2028_1', mailHalfjaren(new DateTimeImmutable('2028-01-01')));
+    }
+
+    public function testEersteHalfjaarVolgendJaarIsVanafOktoberBeschikbaar(): void
+    {
+        self::assertSame(
+            ['plaatsing_2027_1', 'plaatsing_2027_2'],
+            array_keys(mailHalfjaren(new DateTimeImmutable('2027-09-30 23:59:59')))
+        );
+        $halfjaren = mailHalfjaren(new DateTimeImmutable('2027-10-01 00:00:00'));
+        self::assertSame(
+            ['plaatsing_2027_1', 'plaatsing_2027_2', 'plaatsing_2028_1'],
+            array_keys($halfjaren)
+        );
+        self::assertSame([
+            'label' => 'Plaatsingen 1e helft 2028',
+            'start' => '2028-01-01',
+            'einde' => '2028-07-01',
+            'alle_activiteiten' => true,
+        ], $halfjaren['plaatsing_2028_1']);
+        self::assertArrayHasKey('plaatsing_2028_1', mailHalfjaren(new DateTimeImmutable('2027-12-31')));
+        self::assertSame(
+            ['plaatsing_2028_1', 'plaatsing_2028_2'],
+            array_keys(mailHalfjaren(new DateTimeImmutable('2028-01-01')))
+        );
+        $ontvangers = laadHalfjaarMailDeelnemers($this->database(), $halfjaren['plaatsing_2028_1']);
+        self::assertSame([1], array_column($ontvangers, 'id'));
+        self::assertSame([6], array_column($ontvangers[0]['plaatsingen'], 'activiteit_id'));
     }
 
     public function testOntvangersZijnUniekEnHebbenJaOfMisschienBinnenHalfjaar(): void
     {
         $pdo = $this->database();
-        $halfjaren = mailHalfjaren(new DateTimeImmutable('2026-10-26'));
+        $halfjaren = mailHalfjaren(new DateTimeImmutable('2027-01-01'));
         $eerste = laadHalfjaarMailDeelnemers($pdo, $halfjaren['plaatsing_2027_1']);
         self::assertSame([1, 2], array_column($eerste, 'id'));
         self::assertSame(['2027-01-01', '2027-06-30'], array_column($eerste[0]['plaatsingen'], 'datum'));
@@ -51,7 +81,7 @@ final class DeelnemersMailTest extends TestCase
                 (1, 7, "nee", 1, 2, "1"),
                 (1, 9, "", NULL, NULL, NULL)'
         );
-        $periode = mailHalfjaren(new DateTimeImmutable('2026-10-26'))['plaatsing_2027_1'];
+        $periode = mailHalfjaren(new DateTimeImmutable('2027-01-01'))['plaatsing_2027_1'];
         $deelnemers = laadHalfjaarMailDeelnemers($pdo, $periode);
         self::assertSame([1, 2], array_column($deelnemers, 'id'));
         self::assertSame([2, 7, 8, 9, 3], array_column($deelnemers[0]['plaatsingen'], 'activiteit_id'));
@@ -188,6 +218,20 @@ final class DeelnemersMailTest extends TestCase
 
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
+    public function testPaginaSelecteertVanafOktoberEersteHalfjaarVolgendJaar(): void
+    {
+        $html = $this->renderPagina(
+            $this->database(),
+            'plaatsing_2028_1',
+            new DateTimeImmutable('2027-10-01', new DateTimeZone('Europe/Amsterdam'))
+        );
+        self::assertStringContainsString('name="doelgroep" value="plaatsing_2028_1">Plaatsingen 1e helft 2028</button>', $html);
+        self::assertStringContainsString('1 deelnemers: Plaatsingen 1e helft 2028', $html);
+        self::assertStringContainsString('Ada', $html);
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function testPaginaToontLeegHalfjaarZonderMailformulier(): void
     {
         $halfjaren = mailHalfjaren(new DateTimeImmutable('now', new DateTimeZone('Europe/Amsterdam')));
@@ -248,12 +292,19 @@ final class DeelnemersMailTest extends TestCase
         self::assertStringContainsString('is deze doelgroep leeg', $html);
     }
 
-    private function renderPagina(PDO $pdo, string $doelgroep): string
+    private function renderPagina(PDO $pdo, string $doelgroep, ?DateTimeImmutable $testVandaag = null): string
     {
         $bron = file_get_contents(__DIR__ . '/../onderhoud/deelnemers_mailen.php');
         $bron = preg_replace('/^require_once .*;\r?$/m', '', $bron);
         $bron = str_replace('zorgVoorMailTrackingTabel($pdo);', '', $bron);
         $bron = str_replace("GROUP_CONCAT(DISTINCT i.naam ORDER BY i.naam SEPARATOR ', ')", "GROUP_CONCAT(DISTINCT i.naam)", $bron);
+        if ($testVandaag !== null) {
+            $bron = str_replace(
+                "\$vandaag = new DateTimeImmutable('now', new DateTimeZone('Europe/Amsterdam'));",
+                '$vandaag = $testVandaag;',
+                $bron
+            );
+        }
         $oudeGet = $_GET;
         $oudePost = $_POST;
         $oudeSession = $_SESSION ?? [];

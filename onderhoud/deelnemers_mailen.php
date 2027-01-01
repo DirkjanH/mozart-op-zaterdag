@@ -747,7 +747,7 @@ if (is_array($wachtrij)) {
 
         <form method="get" class="w3-margin-bottom">
             <input type="hidden" name="activiteit_id" value="<?= $activiteitId ?>">
-            <strong>Plaatsingen volgend jaar mailen</strong><br>
+            <strong>Plaatsingen per halfjaar mailen</strong><br>
             <?php foreach ($halfjaren as $sleutel => $halfjaar): ?>
                 <button class="w3-button <?= $doelgroep === $sleutel ? 'w3-blue' : 'w3-light-grey' ?> w3-margin-top" type="submit" name="doelgroep" value="<?= htmlspecialchars($sleutel, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($halfjaar['label'], ENT_QUOTES, 'UTF-8') ?></button>
             <?php endforeach; ?>
